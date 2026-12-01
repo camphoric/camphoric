@@ -15,7 +15,7 @@ django = "~=6.1"
 djangorestframework = ">=3.18"
 django-environ = "*"
 # psycopg 3, built against the system libpq; its async connections serve the live change feed.
-psycopg = {extras = ["c"], version = ">=3.2"}
+psycopg = {extras = ["c"], version = ">=3.3.9"}
 json-logic-qubit = "*"
 # Reads Mustache emails so migration 0065 can convert them to Jinja (templating/mustache.py).
 chevron = "*"
@@ -34,7 +34,7 @@ uvicorn = {extras = ["standard"], version = "*"}
 uvicorn-worker = "*"
 django-tasks-db = "*"
 cryptography = "*"
-django-auditlog = ">=3.4"
+django-auditlog = ">=3.4.2"
 # Camphoric as an OAuth 2.0 authorization server for third-party apps (SPEC §6, DR-146).
 django-oauth-toolkit = "*"
 
