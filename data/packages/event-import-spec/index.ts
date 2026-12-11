@@ -247,6 +247,16 @@ export const CancellationFeeSchema = Type.Union([
     + 'their price lines (e.g. total), registration, pricing, date and days_before_start (default: none)',
 });
 
+/** The charge type the server records cancellation fees as: no event's own may take its name. */
+export const CANCELLATION_FEE_TYPE = 'cancellation_fee';
+
+/**
+ * What a custom charge type's name must match (SPEC DR-184), as the server
+ * checks it, and not the cancellation-fee type's: in one pattern, so the
+ * importer's error shows why a name was refused.
+ */
+export const CUSTOM_CHARGE_TYPE_NAME = `^(?!${CANCELLATION_FEE_TYPE}$)[a-z][a-z0-9_-]*$`;
+
 /** The built-in payment types: the event's own can't reuse their values. */
 export const BUILT_IN_PAYMENT_TYPES = ['Check', 'PayPal', 'Card', 'Cash'] as const;
 
@@ -315,8 +325,15 @@ export const EventImportSchema = Type.Object({
     )),
     variables_schema: opt(obj('JSON schema of the variables a client-variable report reads')),
   })),
+  // A charge type's name is how templates and reports refer to it: lower-case
+  // letters, digits, hyphens and underscores, starting with a letter, and not
+  // the server's own cancellation-fee type (SPEC DR-184). The server refuses
+  // any other; the conformance checks also keep the names distinct.
   custom_charge_types: opt(Type.Array(Type.Object({
-    name: str('custom charge type name'),
+    name: str(
+      'custom charge type name: lower-case letters, digits, hyphens and underscores, starting with a letter (not cancellation_fee, which the server keeps for cancellation fees)',
+      { pattern: CUSTOM_CHARGE_TYPE_NAME },
+    ),
     label: str('custom charge type label'),
   }))),
   registration_types: Type.Array(Type.Object({
