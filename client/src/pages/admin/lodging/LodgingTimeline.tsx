@@ -53,6 +53,7 @@ import {
   memo,
   type MutableRefObject,
   useCallback,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -635,7 +636,10 @@ function CamperBar({
   const { canEdit } = usePermissions();
   const span = staySpan(camper.stay, days);
   const baseLen = span ? span.end - span.start + 1 : 1;
-  const resizing = useRef<{ startX: number; startLen: number } | null>(null);
+  // Ends the resize under way, if any: stops following its pointer.
+  const endResize = useRef<(() => void) | null>(null);
+  // A bar that goes away mid-resize lets go of the pointer; nothing is saved.
+  useEffect(() => () => endResize.current?.(), []);
   const [previewLen, setPreviewLen] = useState<number | null>(null);
   // A finished resize keeps its length on show until the camper's stay changes.
   // The saved (optimistic) stay reaches the bar a tick after the pointer is
@@ -654,35 +658,58 @@ function CamperBar({
   if (!span) return null;
   const len = previewLen ?? baseLen;
 
-  const onResizePointerDown = (e: React.PointerEvent) => {
+  // The resize follows the one pointer that pressed the handle, and ends only
+  // with it: released, it saves the new length; cancelled — a touch the browser
+  // took for a scroll, say, which never sends a release — it changes nothing.
+  // Left listening, a later click anywhere in the app would end it, saving a
+  // stay no one chose.
+  const onResizePointerDown = (e: React.PointerEvent<HTMLElement>) => {
     e.stopPropagation();
     e.preventDefault();
-    resizing.current = { startX: e.clientX, startLen: baseLen };
+    endResize.current?.();
+    const handle = e.currentTarget;
+    const { pointerId, clientX: startX } = e;
+    const startLen = baseLen;
+    const maxLen = Math.max(1, stayDayCount - span.start);
+    const lengthAt = (clientX: number) =>
+      Math.min(Math.max(1, startLen + Math.round((clientX - startX) / dayWidth)), maxLen);
+    const isOurs = (ev: PointerEvent) => ev.pointerId === pointerId;
+
     const move = (ev: PointerEvent) => {
-      if (!resizing.current) return;
-      const deltaCols = Math.round((ev.clientX - resizing.current.startX) / dayWidth);
-      const maxLen = Math.max(1, stayDayCount - span.start);
-      setPreviewLen(Math.min(Math.max(1, resizing.current.startLen + deltaCols), maxLen));
+      if (isOurs(ev)) setPreviewLen(lengthAt(ev.clientX));
     };
     const up = (ev: PointerEvent) => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-      const deltaCols = Math.round((ev.clientX - (resizing.current?.startX ?? 0)) / dayWidth);
-      const maxLen = Math.max(1, stayDayCount - span.start);
-      const finalLen = Math.min(
-        Math.max(1, (resizing.current?.startLen ?? baseLen) + deltaCols),
-        maxLen,
-      );
-      resizing.current = null;
-      if (finalLen === baseLen) {
+      if (!isOurs(ev)) return;
+      stop();
+      const finalLen = lengthAt(ev.clientX);
+      if (finalLen === startLen) {
         setPreviewLen(null);
       } else {
         setPreviewLen(finalLen);
         onResize(camper.id, days.slice(span.start, span.start + finalLen));
       }
     };
+    const cancel = (ev: PointerEvent) => {
+      if (!isOurs(ev)) return;
+      stop();
+      setPreviewLen(null);
+    };
+    const stop = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', cancel);
+      handle.removeEventListener('lostpointercapture', cancel);
+      if (handle.hasPointerCapture?.(pointerId)) handle.releasePointerCapture(pointerId);
+      endResize.current = null;
+    };
+
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', cancel);
+    handle.addEventListener('lostpointercapture', cancel);
+    // Captured, the pointer's events come here wherever it goes (jsdom can't).
+    handle.setPointerCapture?.(pointerId);
+    endResize.current = stop;
   };
 
   return (
@@ -732,6 +759,8 @@ function CamperBar({
             bottom: 0,
             width: 8,
             cursor: 'ew-resize',
+            // A touch here resizes the bar rather than scrolling the timeline.
+            touchAction: 'none',
             borderTopRightRadius: 4,
             borderBottomRightRadius: 4,
             background: 'rgba(255,255,255,0.35)',

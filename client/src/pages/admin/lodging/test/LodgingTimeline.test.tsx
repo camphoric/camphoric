@@ -77,11 +77,9 @@ describe('LodgingTimeline campers with no days', () => {
 /** Drags the bar's right edge by a number of days. */
 function resize(bar: HTMLElement, byDays: number) {
   const handle = bar.lastElementChild as HTMLElement;
-  act(() => {
-    handle.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 0 }));
-    window.dispatchEvent(new MouseEvent('pointermove', { clientX: byDays * DAY_WIDTH }));
-    window.dispatchEvent(new MouseEvent('pointerup', { clientX: byDays * DAY_WIDTH }));
-  });
+  pointer(handle, 'pointerdown', 0);
+  pointer(window, 'pointermove', byDays * DAY_WIDTH);
+  pointer(window, 'pointerup', byDays * DAY_WIDTH);
 }
 
 describe('LodgingTimeline resizing', () => {
@@ -109,4 +107,54 @@ describe('LodgingTimeline resizing', () => {
     rerender(<Timeline stay={[...STAY]} onAssign={onAssign} />);
     expect(bar.style.width).toBe(barWidth(3));
   });
+
+  it('keeps a bar as it was when the browser cancels the resize', () => {
+    const onAssign = vi.fn();
+    renderWithProviders(<Timeline stay={STAY} onAssign={onAssign} />);
+    const bar = screen.getByRole('button', { name: 'Bob Ross' });
+    pointer(bar.lastElementChild!, 'pointerdown', 0);
+    pointer(window, 'pointermove', -DAY_WIDTH);
+    expect(bar.style.width).toBe(barWidth(2));
+
+    // A touch taken for a scroll: cancelled, never released.
+    pointer(window, 'pointercancel', -DAY_WIDTH);
+    expect(bar.style.width).toBe(barWidth(3));
+    // Later moves and clicks elsewhere don't pick the resize back up.
+    pointer(window, 'pointermove', 2 * DAY_WIDTH);
+    pointer(window, 'pointerup', 2 * DAY_WIDTH);
+    expect(bar.style.width).toBe(barWidth(3));
+    expect(onAssign).not.toHaveBeenCalled();
+  });
+
+  it('saves nothing when the timeline goes away mid-resize', () => {
+    const onAssign = vi.fn();
+    const { unmount } = renderWithProviders(<Timeline stay={STAY} onAssign={onAssign} />);
+    const bar = screen.getByRole('button', { name: 'Bob Ross' });
+    pointer(bar.lastElementChild!, 'pointerdown', 0);
+    unmount();
+    pointer(window, 'pointerup', -DAY_WIDTH);
+    expect(onAssign).not.toHaveBeenCalled();
+  });
+
+  it('ends a resize only with the pointer that started it', () => {
+    const onAssign = vi.fn();
+    renderWithProviders(<Timeline stay={STAY} onAssign={onAssign} />);
+    const bar = screen.getByRole('button', { name: 'Bob Ross' });
+    pointer(bar.lastElementChild!, 'pointerdown', 0, 1);
+    // Another finger lifting, or another pointer cancelled, leaves it under way.
+    pointer(window, 'pointerup', -DAY_WIDTH, 2);
+    pointer(window, 'pointercancel', -DAY_WIDTH, 2);
+    expect(onAssign).not.toHaveBeenCalled();
+    pointer(window, 'pointerup', -DAY_WIDTH, 1);
+    expect(onAssign).toHaveBeenCalledWith(1, 10, [DAYS[0], DAYS[1]]);
+  });
 });
+
+/** Sends a pointer event (jsdom has no PointerEvent, so a mouse event with a pointer id). */
+function pointer(target: EventTarget, type: string, clientX: number, pointerId = 1) {
+  const event = new MouseEvent(type, { bubbles: true, clientX });
+  Object.defineProperty(event, 'pointerId', { value: pointerId });
+  act(() => {
+    target.dispatchEvent(event);
+  });
+}
