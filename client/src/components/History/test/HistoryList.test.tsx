@@ -31,8 +31,8 @@ describe('HistoryList', () => {
 
   it('colors the old value red and the new one green', () => {
     renderWithProviders(<HistoryList entries={ENTRIES} options={{ titles: TITLES }} />);
-    expect(screen.getByText('Berkeley')).toHaveStyle({ color: 'var(--mantine-color-red-text)' });
-    expect(screen.getByText('Oakland')).toHaveStyle({ color: 'var(--mantine-color-green-text)' });
+    expect(screen.getByText('Berkeley').style.color).toBe('var(--mantine-color-red-text)');
+    expect(screen.getByText('Oakland').style.color).toBe('var(--mantine-color-green-text)');
   });
 
   it('cuts long values short until asked for the rest', async () => {
@@ -83,9 +83,9 @@ describe('HistoryList', () => {
     const user = userEvent.setup();
     const { container } = renderWithProviders(<HistoryList entries={[entry]} />);
 
-    const removed = () => container.querySelectorAll('[data-diff="removed"]');
+    const removed = () => container.querySelectorAll<HTMLElement>('[data-diff="removed"]');
     expect(removed()[0]).toHaveTextContent('"key0": "value 0",');
-    expect(removed()[0]).toHaveStyle({ color: 'var(--mantine-color-red-text)' });
+    expect(removed()[0].style.color).toBe('var(--mantine-color-red-text)');
     expect(container.querySelector('[data-diff="added"]')).toHaveTextContent('"key0": "value 0!",');
     const shownBefore = removed().length;
 

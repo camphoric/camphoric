@@ -56,7 +56,7 @@ describe('ReportList', () => {
 
     const list = document.getElementById(heading('Finance').getAttribute('aria-controls')!);
     expect(list).toContainElement(screen.getByRole('button', { name: 'Payments' }));
-    expect(list).toHaveStyle({ paddingLeft: 'var(--mantine-spacing-xl)' });
+    expect(list?.style.paddingLeft).toBe('var(--mantine-spacing-xl)');
   });
 
   it('collapses and expands a category, keeping its heading and count', async () => {
