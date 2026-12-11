@@ -664,6 +664,10 @@ function CamperBar({
   // Left listening, a later click anywhere in the app would end it, saving a
   // stay no one chose.
   const onResizePointerDown = (e: React.PointerEvent<HTMLElement>) => {
+    // Only the primary button (or a touch or pen) resizes. A secondary click
+    // can open a context menu that swallows its release, leaving the resize
+    // waiting for the next click.
+    if (e.button !== 0) return;
     e.stopPropagation();
     e.preventDefault();
     endResize.current?.();
