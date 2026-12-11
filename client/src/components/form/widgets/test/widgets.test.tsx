@@ -702,6 +702,8 @@ describe('custom widgets', () => {
     ['a multiple select', choices, {}, 'Please choose at least 1'],
     ['checkboxes', choices, { 'ui:widget': 'checkboxes' }, 'Please choose at least 1'],
   ];
+  /** Matches text that contains `text`, for jest-dom's string-or-RegExp matchers. */
+  const including = (text: string) => new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   describe.each(describedCases)('%s', (_name, field, ui, errorMessage) => {
     const schema = (required: string[] = []): RJSFSchema => ({
       type: 'object',
@@ -723,10 +725,8 @@ describe('custom widgets', () => {
       // Submitted as an event: a click would stop at the browser's own check of
       // the `required` attribute (jsdom runs it), before the form's validation.
       fireEvent.submit(document.querySelector('form')!);
-      expect(control()).toHaveAccessibleDescription(expect.stringContaining(errorMessage));
-      expect(control()).toHaveAccessibleDescription(
-        expect.stringContaining('Help for this field.'),
-      );
+      expect(control()).toHaveAccessibleDescription(including(errorMessage));
+      expect(control()).toHaveAccessibleDescription(including('Help for this field.'));
     });
   });
 });
