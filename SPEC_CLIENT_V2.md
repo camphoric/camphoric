@@ -2,7 +2,7 @@
 
 **Status:** Living specification for the client (`client/`), which the V2 rebuild became when the
 v1 client was retired (§15, DR-115) — see §15 (Decision Records) for the decision history.
-**Last updated:** 2026-11-26
+**Last updated:** 2026-12-10
 
 > **Note:** this spec was written for the V2 rebuild, which has now replaced the v1 client. It
 > still carries the migration rationale (the "the current implementation used …" notes, which
@@ -2435,7 +2435,9 @@ campers shown as draggable/resizable bars spanning their stay, with unassigned c
 in. If built that way, use dnd-kit with day-column snapping and a custom resize handle (DR-6),
 with one drop target per unit rather than per day (§15, DR-62). The drag interaction is a
 recommendation, not a requirement; what's required is the assign/schedule/unassign capability
-and capacity visibility above.
+and capacity visibility above. However it's built, a camper's stay changes only when the admin
+completes a change: a gesture the browser cancels (a touch it takes for a scroll, say) or one cut
+short by leaving the screen changes nothing, and a later click or tap elsewhere never completes it.
 
 **Finding units.** The units are listed grouped by where they sit — each group headed by its
 parent's path ("Camp 1 → Cabin"; units directly under the root form a "Top level" group) — with
