@@ -12,10 +12,15 @@ A group email's recipients are built from one of three sources:
 For registrations and campers, Jinja expressions give each recipient's address
 and name (with sensible defaults). Every candidate ends up either as a
 recipient or as skipped with a reason — `no_address`, `invalid`, `duplicate`
-(the same address, case-insensitively, as an earlier recipient),
-`filter_error` (an expression failed for it) or `unsubscribed` (the address
-unsubscribed from the event's group email) — so the admin sees exactly who
-will and won't get the email before sending. Each recipient has a key
+(the same address, case-insensitively, as an earlier recipient; not for
+campers, see below), `filter_error` (an expression failed for it) or
+`unsubscribed` (the address unsubscribed from the event's group email) — so the
+admin sees exactly who will and won't get the email before sending.
+
+Campers each get their own copy even when they share an address (a parent who
+registered the family under one address gets one per child): a camper email is
+written about that camper. Registrations and listed addresses go once per
+address. Each recipient has a key
 (`registration:<id>`, `camper:<id>`, `address:<email>`) that a send records.
 '''
 
@@ -162,9 +167,11 @@ def _valid(address):
 
 
 class _Collector:
-    def __init__(self, unsubscribed=()):
+    def __init__(self, unsubscribed=(), one_per_address=True):
         self.result = Resolution()
         self.seen = {}
+        # False: a repeated address is still a recipient (campers, each with a key of its own).
+        self.one_per_address = one_per_address
         # Lowercased addresses that unsubscribed from the event's group email.
         self.unsubscribed = set(unsubscribed)
 
@@ -176,7 +183,7 @@ class _Collector:
             self.result.skipped.append(Skipped(label, 'invalid', email=email, **links))
         elif parseaddr(email)[1].lower() in self.unsubscribed:
             self.result.skipped.append(Skipped(label, 'unsubscribed', email=email, **links))
-        elif email.lower() in self.seen:
+        elif self.one_per_address and email.lower() in self.seen:
             self.result.skipped.append(Skipped(
                 label, 'duplicate', f'Same address as {self.seen[email.lower()]}',
                 email=email, **links))
@@ -220,7 +227,8 @@ def resolve_recipients(event, criteria, *, graph=None, request=None, only_keys=N
     '''
     only_keys = set(only_keys) if only_keys is not None else None
     collector = _Collector(models.EmailUnsubscribe.objects.filter(event=event)
-                           .values_list('email', flat=True))
+                           .values_list('email', flat=True),
+                           one_per_address=criteria.kind != Kind.CAMPERS)
     if criteria.kind == Kind.MANUAL:
         _manual(criteria, collector, only_keys)
         return _missing(collector.result, only_keys)
