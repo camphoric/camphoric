@@ -110,6 +110,10 @@ class DepositTests(DeleteTestCase):
 
 
 class CustomChargeTypeTests(DeleteTestCase):
+    def setUp(self):
+        # Only Admins delete charge types (DR-185).
+        self.client.force_authenticate(self.admin)
+
     def test_one_campers_have_cant_be_deleted(self):
         path = f'/api/customchargetypes/{self.made.linens.id}/'
         preview = self.preview(path)
@@ -128,6 +132,26 @@ class CustomChargeTypeTests(DeleteTestCase):
             event=self.made.event, name='tshirt', label='T-shirt')
         response = self.client.delete(f'/api/customchargetypes/{unused.id}/')
         self.assertEqual(response.status_code, 204)
+
+    def test_registrars_cant_delete_one(self):
+        unused = models.CustomChargeType.objects.create(
+            event=self.made.event, name='tshirt', label='T-shirt')
+        path = f'/api/customchargetypes/{unused.id}/'
+        self.client.force_authenticate(self.registrar)
+        self.assertEqual(self.client.get(f'{path}delete-preview/').status_code, 403)
+        self.assertEqual(self.client.delete(path).status_code, 403)
+        self.assertTrue(models.CustomChargeType.objects.filter(id=unused.id).exists())
+
+    def test_the_cancellation_fee_type_stays(self):
+        fee_type = models.CustomChargeType.cancellation_fee(self.made.event)
+        path = f'/api/customchargetypes/{fee_type.id}/'
+        preview = self.preview(path)
+        self.assertFalse(preview['can_delete'])
+        self.assertEqual(preview['blocked_by'], [{
+            'detail': 'Cancellation fees are recorded as this type, so it stays.',
+            'count': 0, 'items': []}])
+        self.assertEqual(self.client.delete(path).status_code, 409)
+        self.assertTrue(models.CustomChargeType.objects.filter(id=fee_type.id).exists())
 
 
 class EventTests(DeleteTestCase):

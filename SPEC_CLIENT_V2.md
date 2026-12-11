@@ -422,7 +422,8 @@ consistently:
   registrations still have, an organization with events, and an email account an event or sent email uses can't be
   deleted; only Admins delete events, and only before anyone has registered; only Admins delete
   payments and invoices, not a payment that has been refunded nor an invoice anything was paid on
-  (§15, DR-93); only Admins delete promo codes (§15, DR-108); neither an invoice nor a
+  (§15, DR-93); only Admins delete promo codes (§15, DR-108) and custom charge types, and not
+  the type cancellation fees are recorded as (§15, DR-184, DR-185); neither an invoice nor a
   registration is deleted while PayPal may yet record a payment on it, or on one of its invoices
   (§15, DR-133).
 - **Soft delete** (registrations, campers, payments and promo codes; §15, DR-55, DR-67): `DELETE`
@@ -475,8 +476,8 @@ Non-CRUD admin endpoints:
   build. Any role may read it (§8.1; §15, DR-98).
 - **Roles on every admin endpoint (§6; §15, DR-50):** any role may read (including the POSTs that
   only read: the recipients preview, report render and template preview); Registrars and Admins
-  may also write; organizations are written by Admins only, and payments, invoices and promo
-  codes are deleted by Admins only (§15, DR-93, DR-108). A signed-out caller gets 401, a
+  may also write; organizations are written by Admins only, and payments, invoices, promo codes
+  and custom charge types are deleted by Admins only (§15, DR-93, DR-108, DR-185). A signed-out caller gets 401, a
   signed-in one without the needed role 403, and user management (`/api/users/`) answers 404 to
   anyone who isn't an Admin.
 - `POST /api/login` — `{ username, password }` → the signed-in user (the whoami shape); the
@@ -1496,7 +1497,14 @@ serializer change must be mirrored here. (Rationale: §15, DR-27.)
   cancellation fee, the camper it was kept for), `custom_charge_type`, `amount`, `notes`; type has
   `event`, `name`, `label`. Created with a `camper`, a charge is on the camper's registration
   (`registration`, if sent too, must be it); without one, `registration` is required. Its type is
-  of the registration's event, and it can't move to another registration (§15, DR-170).
+  of the registration's event, and it can't move to another registration (§15, DR-170). A type's
+  `name` is how templates and reports refer to it: a new or changed name is lower-case letters,
+  digits, hyphens and underscores, starting with a letter, and unique among the event's types → 400
+  on `name` otherwise; a name saved before this rule is kept until it's changed. The
+  cancellation-fee type's `name` (`cancellation_fee`) can't change, no other type may take it, and
+  its delete is blocked (§15, DR-184). A type can't move to another event → 400 on `event`.
+  Registrars and Admins create and edit types; only Admins
+  delete one, and preview the delete (§15, DR-185).
 - **PromoCode** (`/api/promocodes/`, filter `event`; soft-deleted; §15, DR-67): `id`, `event`,
   `label` (names the discount's price line), `code` (what the registrant enters; stored trimmed,
   not blank, and unique among the event's live codes regardless of case — a 400 on `code`
@@ -1708,8 +1716,8 @@ hooks):
 - **Roles.** Every admin user has one site-wide **Camphoric permission group** (§15, DR-50):
   - **Admin** — everything, including users and organizations. A superuser is always an Admin,
     and only a superuser changes the account of a user with Django access (§15, DR-116).
-  - **Registrar** — everything except users and organizations, and deleting payments, invoices
-    and promo codes (§15, DR-93, DR-108).
+  - **Registrar** — everything except users and organizations, and deleting payments, invoices,
+    promo codes and custom charge types (§15, DR-93, DR-108, DR-185).
   - **Reporter** — read-only: they can open every section, render and download reports, and use
     previews, Template Help and recipient previews, but can't create, edit, delete or send
     anything (test emails, invitations, retries and cancels included), don't see change
@@ -2586,6 +2594,19 @@ event's registration types (`excluded_registration_types`) and registrants witho
 (`excludes_uninvited`; §15, DR-107) — (POST / PATCH on `promocodes`); and, for Admins only,
 delete one after the usual preview (§15, DR-108). Registrars and Admins also see the deleted
 codes, with who deleted each and when, and restore them. Any role can view a code.
+
+**Custom charge types** — the kinds of charge (or credit) registrars add to campers and
+registrations (§8.5) — are managed here too (§15, DR-184, DR-185): the event's types with their
+label and name; add a type, and edit its `label` and `name` (POST / PATCH on
+`customchargetypes`); and, for Admins only, delete one after the usual preview (§15, DR-54). A type
+that campers or registrations still have charges of can't be deleted, and the preview says so. A
+new or changed name is lower-case letters, digits, hyphens and underscores, starting with a
+letter, and no other of the event's types may have it; the form checks the pattern before saving
+and shows the server's reason when it refuses one (a name already taken). A name saved before
+this rule stays until it's changed. While a type is being added, its name follows its label
+until the name is edited. The type cancellation fees are recorded as (`cancellation_fee`, §15,
+DR-170) is listed and marked as such; its label can be edited, its name can't, and it isn't
+offered for deletion. Registrars and Admins add and edit types; any role can view one.
 
 **Validation messages** (the event's `registration_error_messages`, §7.1; §15, DR-34) are also
 managed here. Admins can:
@@ -3722,18 +3743,19 @@ hasn't seen (§15, DR-109).
 - **Where it applies.** Every admin edit and delete of a record: registrations, campers, the
   event's configuration, schemas and validation messages, registration types and their
   invitation emails, the confirmation and invoice emails, group email templates, promo codes,
-  lodging, invoices (with cancel and reopen), payments, pricing overrides, custom charges,
-  reports, email accounts and unsubscribes, invitations and organizations. A promo code or email
-  account form that's refused closes, and says to open it again to see the other person's
+  custom charge types, lodging, invoices (with cancel and reopen), payments, pricing overrides,
+  custom charges, reports, email accounts and unsubscribes, invitations and organizations. A promo
+  code, custom charge type or email account form that's refused closes, and says to open it again to see the other person's
   version; elsewhere the user resolves the conflict in place. Moving a camper to other lodging
   and reordering a registration's campers send no version: each is an instruction about the
   record as shown that writes only those fields, so it can't undo anyone's other edits.
 - **Who else is editing (§15, DR-110).** Registrations, campers, the event's configuration (Home
-  and Settings), registration types, promo codes, lodging, reports and group email templates show
-  who else is editing them:
+  and Settings), registration types, promo codes, custom charge types, lodging, reports and group
+  email templates show who else is editing them:
   - While an edit has unsaved changes — for the event, any of Home's or Settings' forms (its
     details, confirmation and invoice emails, validation messages and registration form;
-    registration types and promo codes are records of their own, and the organization's email
+    registration types, promo codes and custom charge types are records of their own, and the
+    organization's email
     accounts aren't held) — the user holds the record's edit lease, renewed every half minute; saving or dropping the
     changes, closing the record or the page gives it up. A lease not renewed for 90 seconds
     lapses, so one left by a closed laptop doesn't linger.
@@ -3748,8 +3770,8 @@ hasn't seen (§15, DR-109).
     the version check, and they can take the lease back.
   - The holder may be the same person in another tab; it says so.
   - Wherever such records are listed — registrations, campers, lodging (its tree and timeline,
-    and the campers placed in it), reports, email templates, registration types and promo codes
-    — each one someone else holds is marked as being edited, with who and since when; the
+    and the campers placed in it), reports, email templates, registration types, promo codes and
+    custom charge types — each one someone else holds is marked as being edited, with who and since when; the
     navigation to Home and Settings is marked while someone else holds the event. This tab's own
     edits aren't marked; the user's edits in another tab are, as theirs. The marks follow the
     event's leases (`GET /api/leases/?event=`): pushed by the live change feed, and looked at
@@ -3760,7 +3782,7 @@ hasn't seen (§15, DR-109).
 - **Live updates (§15, DR-112).** While an event's admin is open, what anyone changes in that
   event's records — registrations, campers, invoices and payments, lodging, invitations, the
   event's configuration (and so the registration form), its registration types, promo codes,
-  charges, overrides, reports and email templates — shows without reloading, within a moment:
+  charges and charge types, overrides, reports and email templates — shows without reloading, within a moment:
   the server's change feed (§5) says which records changed, and the client refetches them — with what their changes change too, as its
   own saves do (a payment refetches its registration's balance and its invoice) — along with
   change histories and deleted lists, gathering a quarter-second's notices at a time. Edit
@@ -8064,6 +8086,45 @@ organizer there to choose another account, and a registrant should still get it.
 confirmation until an organizer noticed. Clearing those accounts with a data migration — it
 would change saved settings without anyone seeing; the fallback leaves them for an organizer to
 correct when next saved, which refuses them.
+
+### DR-184 — Custom charge type names, and the cancellation-fee type
+
+**Decision:** A custom charge type's `name` is checked by the server whenever it's set or changed:
+lower-case letters, digits, hyphens and underscores, starting with a letter, and unique among the
+event's types (§5, §8.8). A name saved before the rule is kept until it's changed, so an event
+imported or edited earlier still saves its other fields. The type cancellation fees are recorded
+as (`cancellation_fee`, DR-170) is protected: its label can change, its name can't, no other type
+may take the name (even before the first fee makes the type), and its delete is blocked. A type
+can't move to another event, since its charges are of its event's registrations. The name checks
+are made as a type is saved, not by a database constraint, so two saves of the same new name at
+the same moment can both succeed; an admin renames one. The admin lists it with the others, marked as the cancellation-fee type, and offers no delete for it.
+A new type's name follows its label until it's edited.
+**Context:** Templates and reports refer to a charge's type by name (`charge.type.name`), so two
+types with one name, or a name with spaces or capitals, make them ambiguous or awkward. The server
+finds the cancellation-fee type by its name when it keeps a fee and when it adds up cancellation
+fees (payment totals, the fee offered on cancelling): renamed, the server would make a second
+type the next time a fee is kept, and earlier fees would drop out of those totals. Event packages
+already use hyphenated names (`new-camper-discount`), which the pattern allows. The event import
+spec carries the same rule (a major version, 2.0.0), so a package that breaks it fails the
+importer's check, and its conformance tests, before anything is saved.
+**Alternatives:** Locking `name` once charges of the type exist — safer for templates, but it
+blocks fixing a typo in a type that's in use, and the server still couldn't stop two types
+sharing a name. Warning before renaming a type that's in use — it doesn't stop the ambiguity, and
+the admin can't see which templates use a name. Hiding the cancellation-fee type — its label
+would still show on charges and invoices with nowhere to change it. A database uniqueness
+constraint — events saved earlier may already hold duplicate names, which a migration would have
+to resolve first.
+
+### DR-185 — Who manages custom charge types
+
+**Decision:** Registrars and Admins add custom charge types and edit their label and name; only
+Admins delete one (and see its delete preview); Reporters view them (§5, §6, §8.8).
+**Context:** Registrars add the charges, so they're the ones who find a type missing; a type's
+delete only succeeds while no charge uses it, but it removes the type from the list every
+registrar works from. Promo codes follow the same split (DR-108), as do payments (DR-93).
+**Alternatives:** Registrars deleting too (what the server allowed before) — little risk, since a
+type in use can't be deleted, but it breaks the pattern the other event records follow. Admins
+only — Registrars would have to wait for an Admin to add a type before they could record a charge.
 
 ### DR-186 — Each camper gets their own group email
 

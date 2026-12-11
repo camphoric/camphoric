@@ -1271,9 +1271,18 @@ class PromoCodeViewSet(VersionCheckMixin, SoftDeleteMixin, PlannedDeleteMixin, M
 
 
 class CustomChargeTypeViewSet(VersionCheckMixin, PlannedDeleteMixin, ModelViewSet):
+    '''
+    An event's custom charge types (SPEC §8.8, DR-184, DR-185). Registrars and
+    Admins add and edit them; only Admins delete one, and not one that charges
+    still have, nor the type cancellation fees are recorded as (DR-170).
+    '''
     queryset = models.CustomChargeType.objects.all()
     serializer_class = serializers.CustomChargeTypeSerializer
     filterset_fields = ['event']
+    delete_permission_classes = [AdminOnly]
+
+    def delete_checks(self):
+        return (deletes.keep_cancellation_fee_type,)
 
 
 class CustomChargeViewSet(VersionCheckMixin, PlannedDeleteMixin, ModelViewSet):

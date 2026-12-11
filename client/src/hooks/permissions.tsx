@@ -19,6 +19,8 @@ export interface Permissions {
   canDeletePayments: boolean;
   /** Delete promo codes (Admins; §15, DR-108). Registrars turn them off, and restore them. */
   canDeletePromoCodes: boolean;
+  /** Delete custom charge types (Admins; §15, DR-185). Registrars add and edit them. */
+  canDeleteCustomChargeTypes: boolean;
   /** The Users screen (Admins). */
   canManageUsers: boolean;
   /** The Apps screen: registering apps that use OAuth (Admins; §15, DR-146). */
@@ -41,6 +43,7 @@ export function permissionsFor(role: Role | null): Permissions {
     canEdit: role === 'admin' || role === 'registrar',
     canDeletePayments: role === 'admin',
     canDeletePromoCodes: role === 'admin',
+    canDeleteCustomChargeTypes: role === 'admin',
     canManageUsers: role === 'admin',
     canManageApps: role === 'admin',
     canManageOrganizations: role === 'admin',
@@ -76,7 +79,13 @@ export function usePermissions(): Permissions {
 export function ViewOnly({ when, children }: { when: boolean; children: ReactNode }) {
   const permissions = usePermissions();
   const value = when
-    ? { ...permissions, canEdit: false, canDeletePayments: false, canDeletePromoCodes: false }
+    ? {
+        ...permissions,
+        canEdit: false,
+        canDeletePayments: false,
+        canDeletePromoCodes: false,
+        canDeleteCustomChargeTypes: false,
+      }
     : permissions;
   return <PermissionsContext.Provider value={value}>{children}</PermissionsContext.Provider>;
 }

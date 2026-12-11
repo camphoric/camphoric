@@ -62,7 +62,8 @@ export function AddCustomChargeModal({
       <Stack>
         {types && types.length === 0 ? (
           <Text c="dimmed" size="sm">
-            No custom-charge types are defined for this event.
+            No custom-charge types are defined for this event. Add them in Settings, under Custom
+            charge types.
           </Text>
         ) : (
           <>

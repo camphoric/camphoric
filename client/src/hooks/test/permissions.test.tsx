@@ -10,6 +10,7 @@ describe('permissionsFor', () => {
       canEdit: true,
       canDeletePayments: true,
       canDeletePromoCodes: true,
+      canDeleteCustomChargeTypes: true,
       canManageUsers: true,
       canManageApps: true,
       canManageOrganizations: true,
@@ -19,6 +20,7 @@ describe('permissionsFor', () => {
       canEdit: true,
       canDeletePayments: false,
       canDeletePromoCodes: false,
+      canDeleteCustomChargeTypes: false,
       canManageUsers: false,
       canManageApps: false,
       canManageOrganizations: false,
@@ -26,6 +28,7 @@ describe('permissionsFor', () => {
     });
     expect(permissionsFor('reporter')).toMatchObject({
       canEdit: false,
+      canDeleteCustomChargeTypes: false,
       canManageUsers: false,
       canExportEventData: false,
     });
