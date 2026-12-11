@@ -1,5 +1,21 @@
 # Changelog
 
+## [2.0.0](https://github.com/camphoric/camphoric/compare/camphoric-event-import-spec-v1.4.0...camphoric-event-import-spec-v2.0.0) (2026-12-11)
+
+
+### ⚠ BREAKING CHANGES
+
+* **data:** custom_charge_types[].name is narrowed to the pattern ^[a-z][a-z0-9_-]*$, excluding cancellation_fee. An event module with another name must rename the type (in the admin's Settings first, for an event already imported) before it validates against spec 2.x.
+
+### Features
+
+* **data:** hold custom charge type names to the server's rule ([eb78f86](https://github.com/camphoric/camphoric/commit/eb78f86d9eb35162c0dd1ac316740040621f5c46)), closes [#1064](https://github.com/camphoric/camphoric/issues/1064)
+
+
+### Bug Fixes
+
+* **deps:** bump the minor-and-patch group in /data with 9 updates ([9901409](https://github.com/camphoric/camphoric/commit/9901409684a349c9eca853db05d376663ec27370))
+
 ## [1.4.0](https://github.com/camphoric/camphoric/compare/camphoric-event-import-spec-v1.3.0...camphoric-event-import-spec-v1.4.0) (2026-11-27)
 
 
