@@ -3,8 +3,8 @@
  * and exports an event, its import object passes validateEventImport (the
  * check the importer runs before any request), every JSON Schema it carries is
  * well-formed, its sample registrations fit the registration form's schema
- * without any field the schema doesn't declare, its group emails' names and
- * promo codes are distinct, its promo codes exclude only its own registration
+ * without any field the schema doesn't declare, its group emails' names,
+ * promo codes and custom charge types' names are distinct, its promo codes exclude only its own registration
  * types, its own payment types are distinct and none is a built-in one, and it
  * declares the organization it names.
  *
@@ -180,6 +180,13 @@ export function describeEventModule(load: () => Promise<LoadedEventModule>) {
     const repeated = (values: string[]) => values.filter((value, i) => values.indexOf(value) !== i);
     expect(repeated(email_templates.map(t => t.name))).toEqual([]);
     expect(repeated(promo_codes.map(p => p.code.trim().toLowerCase()))).toEqual([]);
+  });
+
+  // The server refuses a charge type whose name another of the event's has
+  // (SPEC DR-184), and the importer matches the types it saved by name.
+  test('custom charge types have distinct names', () => {
+    const names = (mod.default.data.custom_charge_types ?? []).map(t => t.name);
+    expect(names.filter((name, i) => names.indexOf(name) !== i)).toEqual([]);
   });
 
   test('promo codes exclude only the event\'s registration types', () => {
