@@ -63,7 +63,7 @@
     "@playwright/test": "^1.65.1",
     "@storybook/react-vite": "^10.6.9",
     "@tanstack/eslint-plugin-query": "^5.108.4",
-    "@testing-library/jest-dom": "^7.0.1",
+    "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.13",
     "@types/d3-dsv": "^3.0.7",
