@@ -1,20 +1,47 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import { printHtml } from '../print';
 
 const frames = () => [...document.querySelectorAll('iframe')];
 
-/** Start a print, with the frame's print dialog stubbed before it loads. */
+/**
+ * Each frame window's stubbed print dialog. The stub goes on as soon as code
+ * reaches for the window: jsdom loads no srcdoc, and fires the frame's load for
+ * its blank document inside appendChild, before printHtml returns.
+ */
+const prints = new Map<Window, Mock<() => void>>();
+const contentWindow = Object.getOwnPropertyDescriptor(
+  HTMLIFrameElement.prototype,
+  'contentWindow',
+)!;
+
+beforeEach(() => {
+  vi.spyOn(HTMLIFrameElement.prototype, 'contentWindow', 'get').mockImplementation(function (
+    this: HTMLIFrameElement,
+  ) {
+    const win = contentWindow.get!.call(this) as Window | null;
+    if (win && !prints.has(win)) {
+      prints.set(
+        win,
+        vi.spyOn(win, 'print').mockImplementation(() => {}),
+      );
+    }
+    return win;
+  });
+});
+
+/** Start a print, with the frame's print dialog stubbed. */
 function startPrint(html: string, title: string) {
   printHtml(html, title);
   const frame = frames().at(-1)!;
   const win = frame.contentWindow!;
-  const print = vi.spyOn(win, 'print').mockImplementation(() => {});
-  return { frame, win, print };
+  return { frame, win, print: prints.get(win)! };
 }
 
 afterEach(() => {
   frames().forEach((frame) => frame.remove());
+  prints.clear();
+  vi.restoreAllMocks();
 });
 
 describe('printHtml', () => {
