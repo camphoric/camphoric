@@ -29,7 +29,7 @@
     "luxon": "^3.7.2"
   },
   "peerDependencies": {
-    "@camphoric/camphoric-event-import-spec": "^1.0.0"
+    "@camphoric/camphoric-event-import-spec": "^1.0.0 || ^2.0.0"
   },
   "devDependencies": {
     "@camphoric/camphoric-event-import-spec": "*",

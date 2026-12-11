@@ -241,7 +241,8 @@ module, so its versions follow what an event module has to do:
 - **major** (`feat(data)!:`) — event modules must change to follow it (a field removed or now
   required, a type narrowed).
 
-Every event package takes the spec as a **peer dependency** (`"^1.0.0"`), so the importer loads
+Every event package takes the spec as a **peer dependency** (`"^1.0.0 || ^2.0.0"` while it meets
+both majors, else the one major it follows), so the importer loads
 one copy of the spec. An event installed from an event repository (#780) whose range the spec in
 this repository doesn't satisfy is refused by `npm install`, never a second, nested copy. In this
 repository the events also take the workspace copy as a devDependency (`"*"`); an event
@@ -256,8 +257,9 @@ together:
    require it.
 2. **One PR here** changes the spec, the importer and the events in `data/events/` (widening their
    peer range the same way). This repository's tests then check Sample Camp against the new spec.
-3. **Merge the spec's release PR**, which publishes the new major. Until it bumps the spec's
-   version, the tests check Sample Camp's peer range against the old major.
+3. **Merge the spec's release PR**, which publishes the new major, before the app's next release
+   PR: the app release then records the major its importer and server now hold events to. Until
+   it bumps the spec's version, the tests check Sample Camp's peer range against the old major.
 4. Each event repository then takes the new major as its devDependency and may narrow its peer
    range to it.
 
@@ -269,7 +271,8 @@ authoritative record. A new row is added with each spec major:
 
 | Camphoric release | Event import spec |
 | --- | --- |
-| the first release containing the published packages, and later | `1.x` |
+| the first release containing the published packages, and later, while its tree holds spec `1.x` | `1.x` |
+| the first release whose tree holds spec `2.x` (custom charge type names, SPEC DR-184), and later | `2.x` |
 
 ---
 
