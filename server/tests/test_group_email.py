@@ -156,6 +156,19 @@ class RecipientTests(GroupEmailTestCase):
         self.assertEqual(data['recipients'], [])
         self.assertEqual(data['diagnostics'][0]['field'], 'filter')
 
+    def test_campers_sharing_an_address_are_each_recipients(self):
+        data = self.recipients(recipient_source='campers')
+        shared = [r for r in data['recipients'] if r['email'] == 'pat@example.com']
+        self.assertEqual(sorted(r['key'] for r in shared),
+                         sorted([f'camper:{self.made.c1.id}', f'camper:{self.made.c2.id}']))
+        self.assertNotIn('duplicate', [s['reason'] for s in data['skipped']])
+
+    def test_registrations_sharing_an_address_go_once(self):
+        data = self.recipients(recipient_source='registrations',
+                               address_expression="'family@example.com'")
+        self.assertEqual(len(data['recipients']), 1)
+        self.assertEqual([s['reason'] for s in data['skipped']], ['duplicate'])
+
     def test_already_sent_is_marked(self):
         self.send([f'camper:{self.made.c3.id}'])
         data = self.recipients(recipient_source='campers', template=self.template.id)
@@ -185,12 +198,37 @@ class SendTests(GroupEmailTestCase):
         data = self.client.get(f'/api/emailbatches/{batch.id}/').data
         self.assertEqual((data['total'], data['sent'], data['state']), (2, 2, 'done'))
 
-    def test_one_copy_per_address(self):
-        # Pat and Sam share their registration's address.
-        batch = self.send([f'camper:{self.made.c1.id}', f'camper:{self.made.c2.id}']).data
+    def test_one_copy_per_camper_sharing_an_address(self):
+        # Pat and Sam share their registration's address; each gets their own copy.
+        self.template.body = 'Hi {{ camper.attributes.first_name }}!'
+        self.template.save()
+        keys = [f'camper:{self.made.c1.id}', f'camper:{self.made.c2.id}']
+        batch = models.EmailBatch.objects.get(id=self.send(keys).data['id'])
+        self.assertEqual(batch.skipped, [])
+        messages = {m.recipient_key: m for m in batch.messages.all()}
+        self.assertEqual(sorted(messages), sorted(keys))
+        self.assertEqual({m.to for m in messages.values()},
+                         {'Pat Alpha <pat@example.com>', 'Sam Alpha <pat@example.com>'})
+        self.assertTrue(messages[keys[0]].text.startswith('Hi Pat!'))
+        self.assertTrue(messages[keys[1]].text.startswith('Hi Sam!'))
+
+    def test_one_copy_per_address_for_registrations(self):
+        self.template.recipient_source = 'registrations'
+        self.template.address_expression = "'family@example.com'"
+        self.template.save()
+        batch = self.send([f'registration:{self.made.r1.id}',
+                           f'registration:{self.made.r2.id}']).data
         batch = models.EmailBatch.objects.get(id=batch['id'])
         self.assertEqual(batch.messages.count(), 1)
         self.assertEqual([s['reason'] for s in batch.skipped], ['duplicate'])
+
+    def test_a_camper_sharing_an_address_is_not_already_sent(self):
+        self.send([f'camper:{self.made.c1.id}'])
+        second = self.send([f'camper:{self.made.c2.id}']).data
+        second = models.EmailBatch.objects.get(id=second['id'])
+        self.assertEqual([m.recipient_key for m in second.messages.all()],
+                         [f'camper:{self.made.c2.id}'])
+        self.assertEqual(second.skipped, [])
 
     def test_not_again_to_those_already_sent(self):
         keys = [f'camper:{self.made.c1.id}']

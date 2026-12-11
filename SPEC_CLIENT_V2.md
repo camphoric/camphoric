@@ -25,7 +25,7 @@ v1 client was retired (§15, DR-115) — see §15 (Decision Records) for the dec
 - §12 — Behaviors to Preserve (and Pitfalls to Improve in V2)
 - §13 — Open Questions and Decisions to Resolve
 - §14 — Future Feature: Plugin System
-- §15 — Decision Records (DR-1…DR-183)
+- §15 — Decision Records (DR-1…DR-186)
 - Appendix A — Backend / API Dependencies
 - Appendix B — Suggested Build Order
 
@@ -595,7 +595,8 @@ Non-CRUD admin endpoints:
     diagnostics }`. A recipient's `key` is `registration:<id>`, `camper:<id>` or
     `address:<email>`; `already_sent` is whether `template` has been sent to it. `skipped`
     reasons are `no_address`, `invalid`, `duplicate` (the same address, case-insensitively, as an
-    earlier recipient), `filter_error` (an expression failed for it) and `unsubscribed` (the
+    earlier recipient; never for campers, who each are a recipient even when they share an
+    address, §15, DR-186), `filter_error` (an expression failed for it) and `unsubscribed` (the
     address unsubscribed from the event's group email); a bad rule or expression is a diagnostic
     on its field (`filter`, `filter_expression`, …).
   - `POST /api/emailtemplates/{id}/send/` `{ recipient_keys, account?, from_email?, reply_to?,
@@ -2718,7 +2719,8 @@ recipients**, its **sender** and its **message**:
   skips**, and on request the lists: each recipient (who they are, address and name, and whether
   this template was already sent to them) and each skipped one with why — no address, not a
   valid address, the same address as an earlier recipient (compared case-insensitively; each
-  address gets one copy), an expression that failed for that one, or an address that
+  address gets one copy, except for campers: each camper is a recipient and gets their own copy,
+  even when campers share an address; §15, DR-186), an expression that failed for that one, or an address that
   unsubscribed from the event's group email. The count uses only the
   finished conditions; a condition still missing its field or value keeps the template from
   being saved. A problem in an expression or a condition is marked on its field. These are the
@@ -2742,7 +2744,8 @@ shows any problem on its field.
   expressions stay the template's) finds recipients that are either **added** to the list (chosen)
   or **replace** it. Listed addresses come only from the template.
 - **Left out** — those the recipients can't include (no address, not a valid address, a duplicate
-  address, an expression that failed, unsubscribed), with why, on request.
+  address for registrations and listed addresses, an expression that failed, unsubscribed), with
+  why, on request.
 - **Already sent** — when any recipient already got this template, "only send to those who
   haven't received it yet" is offered, on by default, with how many of the chosen it skips;
   skipped ones are marked in the list.
@@ -8061,6 +8064,30 @@ organizer there to choose another account, and a registrant should still get it.
 confirmation until an organizer noticed. Clearing those accounts with a data migration — it
 would change saved settings without anyone seeing; the fallback leaves them for an organizer to
 correct when next saved, which refuses them.
+
+### DR-186 — Each camper gets their own group email
+
+**Decision:** A group email sent to campers goes to every camper chosen, one copy each, rendered
+with that camper's own `camper` context, even when several of them share an address. Only
+registrations and listed addresses go once per address (a later one with the same address,
+compared case-insensitively, is skipped as a duplicate). What a template was already sent to is
+tracked by recipient key (`camper:<id>`), so one camper's copy doesn't count as sent for another
+camper at the same address. An organization's email to past campers still goes once per address
+(DR-182).
+**Context:** Families often register everyone under one parent's address. A camper email is
+usually written about one camper: a housing assignment lists that camper's lodging, nights and
+linens. Sent once per address, the parent got the first camper's email and the others' were
+skipped as duplicates and never sent (#1062). A camper email that says nothing about the camper
+now reaches a shared address once per camper; an extra copy of a general letter costs little,
+while a missing assignment is lost, and a template meant to go once per household can use
+registrations as its source. A repeated address for a registration, or in a typed list, is the
+same recipient getting the same email, so those still go once.
+**Alternatives:** Combining the campers who share an address into one email — the template would
+need a list of campers rather than one `camper`, unlike every other camper email. A
+per-template "one copy per address" setting for campers — a setting to get right on every
+template for little gain. Going once per address unless the template refers to `camper` —
+implicit, and wrong for a template whose filter, not its body, is about the camper. Leaving it to
+the template's address expression to make addresses differ — there's no other address to use.
 
 ## Appendix A — Backend / API Dependencies
 
