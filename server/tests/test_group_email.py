@@ -169,6 +169,12 @@ class RecipientTests(GroupEmailTestCase):
         self.assertEqual(len(data['recipients']), 1)
         self.assertEqual([s['reason'] for s in data['skipped']], ['duplicate'])
 
+    def test_listed_addresses_go_once(self):
+        data = self.recipients(recipient_source='manual',
+                               recipient_list='a@example.org\nAl <A@Example.org>')
+        self.assertEqual([r['key'] for r in data['recipients']], ['address:a@example.org'])
+        self.assertEqual([s['reason'] for s in data['skipped']], ['duplicate'])
+
     def test_already_sent_is_marked(self):
         self.send([f'camper:{self.made.c3.id}'])
         data = self.recipients(recipient_source='campers', template=self.template.id)
