@@ -3,6 +3,7 @@ from rest_framework.exceptions import APIException
 from rest_framework.fields import empty
 from decimal import Decimal
 import math
+import re
 import zoneinfo
 
 from rest_framework.serializers import (
@@ -584,9 +585,47 @@ class PromoCodeSerializer(ModelSerializer):
 
 
 class CustomChargeTypeSerializer(ModelSerializer):
+    '''
+    A kind of custom charge (SPEC §8.8, DR-184). Templates and reports refer to
+    one by `name`, so a new or changed name must be slug-like and no other of
+    the event's types may have it; a name saved before the rule stays until
+    it's changed. The cancellation-fee type is the server's (DR-170): its name
+    can't change, and no other type may take it. A type stays with its event:
+    its charges are of that event's registrations.
+    '''
+    NAME_PATTERN = re.compile(r'[a-z][a-z0-9_-]*')
+
     class Meta:
         model = models.CustomChargeType
         fields = '__all__'
+
+    def validate(self, data):
+        data = super().validate(data)
+        instance = self.instance
+        fee = models.CustomChargeType.CANCELLATION_FEE
+        name = data.get('name', instance.name if instance else None)
+        event = data.get('event', instance.event if instance else None)
+        if instance is not None and event != instance.event:
+            raise ValidationError({'event': 'A charge type can’t move to another event.'})
+        if instance is not None and instance.name == fee and name != fee:
+            raise ValidationError(
+                {'name': 'This type records cancellation fees, so its name can’t change.'})
+        if instance is not None and name == instance.name:
+            return data
+        if name == fee and not (instance is not None and instance.name == fee):
+            raise ValidationError(
+                {'name': f'“{fee}” is kept for the type cancellation fees are recorded as.'})
+        if not self.NAME_PATTERN.fullmatch(name or ''):
+            raise ValidationError({'name': (
+                'Use lower-case letters, digits, hyphens and underscores, '
+                'starting with a letter.')})
+        others = models.CustomChargeType.objects.filter(
+            event=event, name=name, deleted_at__isnull=True)
+        if instance is not None:
+            others = others.exclude(pk=instance.pk)
+        if others.exists():
+            raise ValidationError({'name': 'Another charge type of this event has this name.'})
+        return data
 
 
 class CancellationFeeSerializer(Serializer):

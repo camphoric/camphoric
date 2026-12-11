@@ -985,6 +985,58 @@ test.describe('Promo codes', () => {
   });
 });
 
+test.describe('Custom charge types', DESKTOP_ONLY, () => {
+  test('an admin adds a type, its name following the label', async ({ page }) => {
+    await page.goto(story('custom-charge-types-settings--as-admin'));
+    await page.getByRole('button', { name: 'Add charge type' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('textbox', { name: 'Label' }).fill('Extra bedding');
+    await expect(dialog.getByRole('textbox', { name: 'Name' })).toHaveValue('extra_bedding');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(tableRows(page).filter({ hasText: 'Extra bedding' })).toContainText(
+      'extra_bedding',
+    );
+  });
+
+  test('a name another type has is refused, with the reason', async ({ page }) => {
+    await page.goto(story('custom-charge-types-settings--as-admin'));
+    await page.getByRole('button', { name: 'Edit Scholarship' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('textbox', { name: 'Name' }).fill('linens');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(
+      dialog.getByText('Another charge type of this event has this name.'),
+    ).toBeVisible();
+  });
+
+  test('a type campers still have can’t be deleted, and the preview says why', async ({ page }) => {
+    await page.goto(story('custom-charge-types-settings--as-admin'));
+    await expect(page.getByRole('button', { name: 'Delete Cancellation fee' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Delete Linens' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(
+      dialog.getByText('Campers or registrations still have this charge.'),
+    ).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Delete' })).toBeDisabled();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+    await page.getByRole('button', { name: 'Delete Scholarship' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+    await expect(tableRows(page).filter({ hasText: 'Scholarship' })).toHaveCount(0);
+  });
+
+  test('the cancellation-fee type keeps its name', async ({ page }) => {
+    await page.goto(story('custom-charge-type-form--cancellation-fee'));
+    await expect(page.getByRole('textbox', { name: 'Name' })).toHaveAttribute('readonly');
+    await page.getByRole('textbox', { name: 'Label' }).fill('Late cancellation');
+    await page.getByRole('button', { name: 'Save' }).click();
+    const saved = page.locator('#storybook-root pre');
+    await expect(saved).toContainText('"label": "Late cancellation"');
+    await expect(saved).toContainText('"name": "cancellation_fee"');
+  });
+});
+
 test.describe('Payments and invoices', () => {
   test('a registrant chooses a payment option and sees what it costs each way', async ({
     page,

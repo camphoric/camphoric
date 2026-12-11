@@ -300,6 +300,12 @@ def with_invitation_email(registration_type, result):
     result.steps.append(template.delete)
 
 
+def keep_cancellation_fee_type(charge_type, result):
+    '''The type cancellation fees are recorded as is the server's, and stays (DR-170, DR-184).'''
+    if charge_type.name == models.CustomChargeType.CANCELLATION_FEE:
+        result.block('Cancellation fees are recorded as this type, so it stays.')
+
+
 def unassign_campers(lodging, result):
     '''
     The campers in a lodging, or in any lodging under it, are unassigned (and

@@ -6,8 +6,9 @@
  *   - Pricing logic: camper, registration.
  *   - Admin attribute schemas: registration, camper.
  * Registration types are also managed here (§8.4, §15 DR-32), as are promo
- * codes (§15 DR-67), the registration form's custom validation messages (§15
- * DR-34) and the event's email account (§15 DR-44). Registrars and Admins can also
+ * codes (§15 DR-67), custom charge types (§15 DR-184), the registration form's
+ * custom validation messages (§15 DR-34) and the event's email account (§15
+ * DR-44). Registrars and Admins can also
  * download all of the event's data as JSON (§15 DR-169). The open tab is URL-addressable via `?settingsTab`.
  */
 
@@ -26,6 +27,7 @@ import { useSearchTab } from 'hooks/useSearchTab';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { eventHooks } from 'store/entities';
 
+import { CustomChargeTypesSettings } from './CustomChargeTypesSettings';
 import { DataExportSettings } from './DataExportSettings';
 import { EmailSettings } from './EmailSettings';
 import { ErrorMessagesSettings } from './ErrorMessagesSettings';
@@ -34,6 +36,7 @@ import { RegistrationTypesSettings } from './RegistrationTypesSettings';
 
 const REGISTRATION_TYPES = 'registration_types';
 const PROMO_CODES = 'promo_codes';
+const CUSTOM_CHARGE_TYPES = 'custom_charge_types';
 const VALIDATION_MESSAGES = 'validation_messages';
 const EMAIL = 'email';
 const DATA_EXPORT = 'data_export';
@@ -66,6 +69,7 @@ const EDITABLE_FIELDS: { field: EditableField; title: string }[] = [
 const TABS = [
   REGISTRATION_TYPES,
   PROMO_CODES,
+  CUSTOM_CHARGE_TYPES,
   VALIDATION_MESSAGES,
   EMAIL,
   ...EDITABLE_FIELDS.map(({ field }) => field),
@@ -191,6 +195,7 @@ export function EventAdminSettings() {
           <Tabs.List>
             <Tabs.Tab value={REGISTRATION_TYPES}>Registration types</Tabs.Tab>
             <Tabs.Tab value={PROMO_CODES}>Promo codes</Tabs.Tab>
+            <Tabs.Tab value={CUSTOM_CHARGE_TYPES}>Custom charge types</Tabs.Tab>
             <Tabs.Tab value={VALIDATION_MESSAGES}>Validation messages</Tabs.Tab>
             <Tabs.Tab value={EMAIL}>Email</Tabs.Tab>
             {EDITABLE_FIELDS.map(({ field, title }) => (
@@ -208,6 +213,9 @@ export function EventAdminSettings() {
           </Tabs.Panel>
           <Tabs.Panel value={PROMO_CODES} pl="md">
             <PromoCodesSettings eventId={eventId} />
+          </Tabs.Panel>
+          <Tabs.Panel value={CUSTOM_CHARGE_TYPES} pl="md">
+            <CustomChargeTypesSettings eventId={eventId} />
           </Tabs.Panel>
           <Tabs.Panel value={VALIDATION_MESSAGES} pl="md">
             <ViewOnly when={lease.viewOnly}>
