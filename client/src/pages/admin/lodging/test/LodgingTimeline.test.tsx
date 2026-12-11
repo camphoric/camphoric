@@ -148,11 +148,24 @@ describe('LodgingTimeline resizing', () => {
     pointer(window, 'pointerup', -DAY_WIDTH, 1);
     expect(onAssign).toHaveBeenCalledWith(1, 10, [DAYS[0], DAYS[1]]);
   });
+
+  it('doesn’t resize with a secondary button', () => {
+    const onAssign = vi.fn();
+    renderWithProviders(<Timeline stay={STAY} onAssign={onAssign} />);
+    const bar = screen.getByRole('button', { name: 'Bob Ross' });
+    // A right-click whose release the context menu swallows…
+    pointer(bar.lastElementChild!, 'pointerdown', 0, 1, 2);
+    pointer(window, 'pointermove', -DAY_WIDTH);
+    expect(bar.style.width).toBe(barWidth(3));
+    // …isn't finished by the next left click elsewhere.
+    pointer(window, 'pointerup', -DAY_WIDTH);
+    expect(onAssign).not.toHaveBeenCalled();
+  });
 });
 
 /** Sends a pointer event (jsdom has no PointerEvent, so a mouse event with a pointer id). */
-function pointer(target: EventTarget, type: string, clientX: number, pointerId = 1) {
-  const event = new MouseEvent(type, { bubbles: true, clientX });
+function pointer(target: EventTarget, type: string, clientX: number, pointerId = 1, button = 0) {
+  const event = new MouseEvent(type, { bubbles: true, clientX, button });
   Object.defineProperty(event, 'pointerId', { value: pointerId });
   act(() => {
     target.dispatchEvent(event);
