@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.0.1](https://github.com/camphoric/camphoric/compare/camphoric-event-import-tools-v3.0.0...camphoric-event-import-tools-v3.0.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **deps:** bump the minor-and-patch group in /data with 9 updates ([9901409](https://github.com/camphoric/camphoric/commit/9901409684a349c9eca853db05d376663ec27370))
+
 ## [3.0.0](https://github.com/camphoric/camphoric/compare/camphoric-event-import-tools-v2.2.0...camphoric-event-import-tools-v3.0.0) (2026-11-12)
 
 
