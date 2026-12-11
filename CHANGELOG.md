@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.22.0](https://github.com/camphoric/camphoric/compare/v0.21.0...v0.22.0) (2026-12-11)
+
+
+### Features
+
+* **settings:** manage an event's custom charge types in the admin ([71a6fc3](https://github.com/camphoric/camphoric/commit/71a6fc3f360567df49ef9b665db90081a6934af9)), closes [#1064](https://github.com/camphoric/camphoric/issues/1064)
+
+
+### Bug Fixes
+
+* **deps:** bump ajv-formats from 2.1.1 to 3.0.1 in /client ([d83d3c5](https://github.com/camphoric/camphoric/commit/d83d3c5f4c5a88251fbeb3acab400c4d4df7cca2))
+* **deps:** bump gunicorn from 26.2.0 to 27.0.1 in /server ([21e6708](https://github.com/camphoric/camphoric/commit/21e67080a804b0eac2280177ef3392dd4b065849))
+* **deps:** bump the minor-and-patch group in /client with 34 updates ([c01be4b](https://github.com/camphoric/camphoric/commit/c01be4b903a5887143c4f57c880bcbef3fd0ea77))
+* **deps:** bump the minor-and-patch group in /data with 9 updates ([9901409](https://github.com/camphoric/camphoric/commit/9901409684a349c9eca853db05d376663ec27370))
+* **deps:** bump the minor-and-patch group in /server with 5 updates ([e3e40d7](https://github.com/camphoric/camphoric/commit/e3e40d7374b533ecda5d172f23ce940539fe2177))
+* **email:** send a camper email to every camper sharing an address ([54f1953](https://github.com/camphoric/camphoric/commit/54f19539109dfe8e959a9142b7f207157627a0b3)), closes [#1062](https://github.com/camphoric/camphoric/issues/1062)
+* **lodging:** resize a stay only with the primary button ([51d33f7](https://github.com/camphoric/camphoric/commit/51d33f7c20f7069159e92e6b67e53ea0a9001257))
+* **lodging:** stop a cancelled stay resize from saving on a later click ([932e404](https://github.com/camphoric/camphoric/commit/932e40473835b8f159149772354859456d989d07))
+
 ## [0.21.0](https://github.com/camphoric/camphoric/compare/v0.20.1...v0.21.0) (2026-11-27)
 
 
