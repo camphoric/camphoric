@@ -2,8 +2,8 @@
  * Address field (SPEC §9.1) — a composite of street/city/state/zip plus an
  * optional country select. When a Google Maps API key is configured, the street
  * field is a Google Places (New) autocomplete that, on selection, populates all
- * sub-fields atomically and suppresses Enter-to-submit (DR-23); with no key it
- * is a plain text input. Referenced from an event's uiSchema as
+ * sub-fields atomically and suppresses Enter-to-submit (DR-23); with no key, or
+ * when Google can't be loaded or used (§15, DR-189), it is a plain text input. Referenced from an event's uiSchema as
  * `ui:field: 'Address'`. A disabled or read-only form shows plain, disabled
  * inputs (the autocomplete can't be disabled).
  */
@@ -40,7 +40,12 @@ export function Address(props: FieldProps) {
   const requiredKeys = props.schema.required ?? [];
   const autocompleteRef = useRef<HTMLDivElement>(null);
   const locked = Boolean(props.disabled || props.readonly);
-  const useGoogle = Boolean(googleApiKey) && !locked;
+  // Set once Google can't be used here: the street stays a plain input after.
+  const [googleUnavailable, setGoogleUnavailable] = useState(false);
+  const streetInputRef = useRef<HTMLInputElement>(null);
+  // Whether someone was in Google's input when it gave way to the plain one.
+  const refocusStreetRef = useRef(false);
+  const useGoogle = Boolean(googleApiKey) && !locked && !googleUnavailable;
   const [lookupFailed, setLookupFailed] = useState(false);
 
   const change = (patch: Partial<AddressValue>) =>
@@ -65,19 +70,26 @@ export function Address(props: FieldProps) {
   // Mount the Google autocomplete while it's shown. A choice still being looked
   // up when the field goes (its camper removed, the form disabled) is dropped.
   // A failed lookup writes nothing and says so, until the next choice succeeds.
+  // If Google can't be loaded (blocked, offline, key refused), the street falls
+  // back to a plain input, keeping any address already written.
   useEffect(() => {
     if (!useGoogle || !googleApiKey || !autocompleteRef.current) return;
     let isShown = true;
-    const unmount = mountPlaceAutocomplete(
-      autocompleteRef.current,
-      googleApiKey,
-      (address) => {
+    const unmount = mountPlaceAutocomplete(autocompleteRef.current, googleApiKey, {
+      onSelect: (address) => {
         if (isShown) choosePlaceRef.current(address);
       },
-      () => {
+      onLookupError: () => {
         if (isShown) setLookupFailed(true);
       },
-    );
+      onLoadError: () => {
+        if (!isShown) return;
+        refocusStreetRef.current = Boolean(
+          autocompleteRef.current?.contains(document.activeElement),
+        );
+        setGoogleUnavailable(true);
+      },
+    });
     return () => {
       isShown = false;
       unmount();
@@ -85,6 +97,13 @@ export function Address(props: FieldProps) {
       setLookupFailed(false);
     };
   }, [useGoogle]);
+
+  // Keep the cursor in the street field when it falls back while in use.
+  useEffect(() => {
+    if (!googleUnavailable || !refocusStreetRef.current) return;
+    refocusStreetRef.current = false;
+    streetInputRef.current?.focus();
+  }, [googleUnavailable]);
 
   const labelFor = (key: string, fallback: string) =>
     (schemaProperties[key]?.title) ?? fallback;
@@ -107,6 +126,7 @@ export function Address(props: FieldProps) {
         </Input.Wrapper>
       ) : (
         <TextInput
+          ref={streetInputRef}
           label={labelFor('street_address', 'Street address')}
           required={isRequired('street_address')}
           disabled={locked}

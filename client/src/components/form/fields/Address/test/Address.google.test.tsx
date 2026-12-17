@@ -10,7 +10,7 @@ import userEvent from '@testing-library/user-event';
 import { renderWithProviders as renderForm, screen } from 'test/utils';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ParsedAddress } from '../googlePlaces';
+import type { ParsedAddress, PlaceAutocompleteHandlers } from '../googlePlaces';
 
 const { mountPlaceAutocomplete } = vi.hoisted(() => ({
   mountPlaceAutocomplete: vi.fn((..._args: unknown[]) => () => {}),
@@ -53,9 +53,11 @@ beforeEach(() => {
   mountPlaceAutocomplete.mockClear();
 });
 
+/** The handlers the field gave its nth Places element. */
+const handlersAt = (call: number) =>
+  mountPlaceAutocomplete.mock.calls[call]?.[2] as PlaceAutocompleteHandlers;
 /** The `onSelect` the field gave its nth Places element. */
-const onSelectAt = (call: number) =>
-  mountPlaceAutocomplete.mock.calls[call]?.[2] as (place: ParsedAddress) => void;
+const onSelectAt = (call: number) => handlersAt(call).onSelect;
 
 describe('Address field (Google autocomplete)', () => {
   it('mounts the autocomplete in place of the street input', () => {
@@ -65,9 +67,9 @@ describe('Address field (Google autocomplete)', () => {
     expect(mountPlaceAutocomplete).toHaveBeenCalledWith(
       expect.any(HTMLElement),
       'test-key',
-      expect.any(Function),
-      expect.any(Function),
+      expect.anything(),
     );
+    expect(Object.keys(handlersAt(0)).sort()).toEqual(['onLoadError', 'onLookupError', 'onSelect']);
     expect(screen.queryByRole('textbox', { name: 'Street' })).not.toBeInTheDocument();
   });
 
@@ -92,7 +94,7 @@ describe('Address field (Google autocomplete)', () => {
   it('says so when the chosen address cannot be looked up, until a choice succeeds', () => {
     const onChange = vi.fn();
     renderForm(<JsonSchemaForm schema={schema} uiSchema={uiSchema} onChange={onChange} />);
-    const onLookupError = mountPlaceAutocomplete.mock.calls[0]?.[3] as (error: unknown) => void;
+    const onLookupError = handlersAt(0).onLookupError!;
     onChange.mockClear();
 
     act(() => onLookupError(new Error('lookup failed')));
@@ -108,7 +110,7 @@ describe('Address field (Google autocomplete)', () => {
 
   it('clears a failed lookup once the autocomplete is mounted afresh', () => {
     const { rerender } = renderForm(<JsonSchemaForm schema={schema} uiSchema={uiSchema} />);
-    const onLookupError = mountPlaceAutocomplete.mock.calls[0]?.[3] as (error: unknown) => void;
+    const onLookupError = handlersAt(0).onLookupError!;
     act(() => onLookupError(new Error('lookup failed')));
     expect(screen.getByText(/couldn't look up that address/)).toBeInTheDocument();
 
@@ -117,6 +119,48 @@ describe('Address field (Google autocomplete)', () => {
 
     expect(mountPlaceAutocomplete).toHaveBeenCalledTimes(2);
     expect(screen.queryByText(/couldn't look up that address/)).not.toBeInTheDocument();
+  });
+
+  it("falls back to a plain street input, keeping the address, when Google won't load", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const unmount = vi.fn();
+    mountPlaceAutocomplete.mockReturnValueOnce(unmount);
+    renderForm(
+      <JsonSchemaForm
+        schema={schema}
+        uiSchema={uiSchema}
+        formData={{ address: { street_address: '1 Main St', city: 'Albion' } }}
+        onChange={onChange}
+      />,
+    );
+    expect(screen.queryByRole('textbox', { name: 'Street' })).not.toBeInTheDocument();
+
+    act(() => handlersAt(0).onLoadError!(new Error('blocked')));
+
+    const street = screen.getByRole('textbox', { name: 'Street' });
+    expect(street).toHaveValue('1 Main St');
+    expect(unmount).toHaveBeenCalled();
+    expect(mountPlaceAutocomplete).toHaveBeenCalledTimes(1);
+
+    await user.clear(street);
+    await user.type(street, '2 Ocean Ave');
+
+    expect(onChange.mock.calls.at(-1)?.[0]).toEqual({
+      address: { street_address: '2 Ocean Ave', city: 'Albion' },
+    });
+  });
+
+  it("keeps the cursor in the street field when Google gives way while it's in use", () => {
+    renderForm(<JsonSchemaForm schema={schema} uiSchema={uiSchema} />);
+    // Stand in for Google's input, focused inside the autocomplete's container.
+    const googleInput = document.createElement('input');
+    (mountPlaceAutocomplete.mock.calls[0]?.[0] as HTMLElement).append(googleInput);
+    googleInput.focus();
+
+    act(() => handlersAt(0).onLoadError!(new Error('denied')));
+
+    expect(screen.getByRole('textbox', { name: 'Street' })).toHaveFocus();
   });
 
   it('drops a choice that arrives after the field is gone from a form still shown', () => {
