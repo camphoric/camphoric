@@ -2,7 +2,7 @@
 
 **Status:** Living specification for the client (`client/`), which the V2 rebuild became when the
 v1 client was retired (§15, DR-115) — see §15 (Decision Records) for the decision history.
-**Last updated:** 2026-12-10
+**Last updated:** 2026-12-15
 
 > **Note:** this spec was written for the V2 rebuild, which has now replaced the v1 client. It
 > still carries the migration rationale (the "the current implementation used …" notes, which
@@ -25,7 +25,7 @@ v1 client was retired (§15, DR-115) — see §15 (Decision Records) for the dec
 - §12 — Behaviors to Preserve (and Pitfalls to Improve in V2)
 - §13 — Open Questions and Decisions to Resolve
 - §14 — Future Feature: Plugin System
-- §15 — Decision Records (DR-1…DR-186)
+- §15 — Decision Records (DR-1…DR-187)
 - Appendix A — Backend / API Dependencies
 - Appendix B — Suggested Build Order
 
@@ -515,7 +515,8 @@ Non-CRUD admin endpoints:
     `{ context, template, output: 'csv' | 'md' | 'txt' | 'html' | 'email', subject?,
     registration_id?, camper_id?, invitation_id?, invoice_id?, registration_type_id? }`. Response:
     `{ output, subject?, html?, diagnostics, truncated, duration_ms, sample: { kind, id, label }
-    | null }` (`html` is the `email` body rendered from markdown). Without a sample id, the first
+    | null }` (`html` is the `email` body rendered from markdown, the same HTML the email is sent
+    with, §8.9). Without a sample id, the first
     completed registration/camper/invitation/invoice is used. An unknown context or output, or a sample
     from another event, is a 400.
   - `GET /api/events/{id}/templates/check` → `{ ok, results: [{ kind, id, label, mode:
@@ -2681,6 +2682,13 @@ email (URL-addressable, `?messageId`, §4) shows who it went to and from, the ac
 through, when it was queued (and by whom) and sent, the attempts and the last problem, and exactly
 what was sent (the HTML in a sandboxed frame, §9.6, and the plain text). A failed email can be
 **retried**; a waiting one can be **stopped** before it's sent.
+
+**An email rendered from a template** (a confirmation, invoice, invitation or group email, the
+organization's email to past campers, and the tests of each) is sent as its markdown body as
+plain text and as that body's HTML: GitHub-flavored Markdown with any raw HTML left out. A
+Markdown table in it is drawn with a thin line around every cell and a little padding inside it,
+written as inline styles on the table and its cells, and its columns keep their Markdown
+alignment (§15, DR-187). The template preview (§9.6) shows exactly this HTML.
 
 The history also lists the event's **group email sends**, newest first (the latest few, and all on
 request): the template's name, when it was sent (or when it's scheduled) and by whom, and its
@@ -8149,6 +8157,23 @@ per-template "one copy per address" setting for campers — a setting to get rig
 template for little gain. Going once per address unless the template refers to `camper` —
 implicit, and wrong for a template whose filter, not its body, is about the camper. Leaving it to
 the template's address expression to make addresses differ — there's no other address to use.
+
+### DR-187 — Email tables carry inline borders
+
+**Decision:** The server renders an email's markdown body to HTML in cmark-gfm's safe mode, then
+writes inline styles on the elements of each Markdown table: `border-collapse: collapse` on the
+table, and a 1px light-grey border and 4px × 8px padding on every header and body cell. A cell
+keeps the `align` attribute of its column's Markdown alignment and gets the same `text-align` in
+its style. Only the tags cmark-gfm wrote for a table are changed: safe mode leaves raw HTML out
+and escapes every other `<`, so a template still can't add markup or styles of its own. Every
+email rendered from a template, and the preview, go through this one conversion.
+**Context:** A bare `<table>` shows no lines in Gmail, Apple Mail or Outlook, so a table of
+columns (a camper's nights and lodging) ran together (#1071), and a template couldn't fix that,
+since safe mode drops `<table border=1>` and `style="…"`.
+**Alternatives:** A `<style>` block in the email — many mail clients drop or ignore it, while
+inline styles survive. Turning off safe mode so templates write their own HTML — undoes the
+reason raw HTML is left out of email. A `border` attribute on the table — Gmail and Outlook draw
+it inconsistently and it gives no padding.
 
 ## Appendix A — Backend / API Dependencies
 

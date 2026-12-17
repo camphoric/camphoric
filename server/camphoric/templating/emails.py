@@ -8,10 +8,10 @@ the event's variable graph (SPEC §9.3) in the sandbox, with the email limits;
 the body is markdown, sent as text and as HTML.
 '''
 
+import re
 from dataclasses import dataclass, field
 
 import cmarkgfm
-
 
 from .contexts import (
     confirmation_email_context, invitation_email_context, invoice_email_context)
@@ -38,8 +38,33 @@ class RenderedEmail:
         return [d for d in self.diagnostics if d.severity == 'error']
 
 
+# A markdown table's tags as cmarkgfm writes them: `<table>`, and `<th>` or
+# `<td>` with GFM's column alignment as an optional `align` attribute.
+_TABLE_TAG = re.compile(r'<(table|th|td)(?: align="(left|center|right)")?>')
+
+TABLE_STYLE = 'border-collapse: collapse;'
+CELL_STYLE = 'border: 1px solid #ccc; padding: 4px 8px;'
+
+
+def _style_table_tag(match):
+    tag, align = match.groups()
+    if tag == 'table':
+        return f'<table style="{TABLE_STYLE}">'
+    if align:
+        return f'<{tag} align="{align}" style="{CELL_STYLE} text-align: {align};">'
+    return f'<{tag} style="{CELL_STYLE}">'
+
+
 def markdown_to_html(text):
-    return cmarkgfm.github_flavored_markdown_to_html(text)
+    '''
+    The HTML part of an email (and its preview): GitHub-flavored markdown in
+    cmarkgfm's safe mode, which leaves out raw HTML, so a template can't style
+    anything itself. Tables get inline borders and padding (SPEC §8.9,
+    DR-187), since mail clients draw none for a bare `<table>` and many ignore
+    a `<style>` block. Safe mode escapes every other `<`, so only the tags
+    cmarkgfm wrote for a markdown table match.
+    '''
+    return _TABLE_TAG.sub(_style_table_tag, cmarkgfm.github_flavored_markdown_to_html(text))
 
 
 def render_jinja_email(subject_template, body_template, context, *, limits=EMAIL_LIMITS):
