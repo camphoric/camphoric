@@ -4,6 +4,7 @@ from django.contrib.auth.models import User
 from rest_framework.test import APITestCase
 
 from camphoric import models
+from camphoric.templating.emails import markdown_to_html
 from camphoric.templating.render import RenderLimits
 
 from tests.factories import create_template_event
@@ -132,6 +133,16 @@ class TemplatePreviewTests(APITestCase):
         self.assertEqual(data['sample'], {'kind': 'registration', 'id': self.made.r2.id,
                                           'label': f'Registration #{self.made.r2.id} '
                                                    '(lee@example.com)'})
+
+    def test_email_preview_html_is_the_sent_html(self):
+        '''A table shows the inline borders the sent email has (#1071).'''
+        data = self.preview(context='confirmation_email', output='email',
+                            template='| Registration |\n|:-:|\n| #{{ registration.id }} |'
+                            ).json()
+        self.assertEqual(data['html'], markdown_to_html(data['output']))
+        self.assertIn('<table style="border-collapse: collapse;">', data['html'])
+        self.assertIn('<td align="center" style="border: 1px solid #ccc; padding: 4px 8px; '
+                      f'text-align: center;">#{self.made.r1.id}</td>', data['html'])
 
     def test_defaults_to_the_first_completed_registration(self):
         data = self.preview(context='confirmation_email', output='email',

@@ -5,11 +5,12 @@ DR-45). Mustache emails were converted by migration 0065 (test_mustache).
 
 from django.contrib.auth.models import User
 from django.core import mail
-from django.test import override_settings
+from django.test import SimpleTestCase, override_settings
 from rest_framework.test import APITestCase
 
 from camphoric import models
 from camphoric.templating.checks import check_event_templates
+from camphoric.templating.emails import markdown_to_html
 from tests.factories import complete, set_email
 
 
@@ -67,10 +68,14 @@ class JinjaConfirmationEmailTests(APITestCase):
         self.register(campers=[{'first_name': 'Pat'}, {'first_name': 'Sam'}])
         [message] = mail.outbox
         self.assertEqual(message.alternatives[0][1], 'text/html')
+        # Inline borders and padding, which mail clients keep (#1071).
+        table = '<table style="border-collapse: collapse;">'
+        cell = 'style="border: 1px solid #ccc; padding: 4px 8px;"'
         self.assertEqual(message.alternatives[0][0], (
-            '<table>\n<thead>\n<tr>\n<th>Name</th>\n<th>Total</th>\n</tr>\n</thead>\n'
-            '<tbody>\n<tr>\n<td>Pat</td>\n<td>100</td>\n</tr>\n'
-            '<tr>\n<td>Sam</td>\n<td>100</td>\n</tr>\n</tbody>\n</table>\n'))
+            f'{table}\n<thead>\n<tr>\n<th {cell}>Name</th>\n<th {cell}>Total</th>\n'
+            '</tr>\n</thead>\n'
+            f'<tbody>\n<tr>\n<td {cell}>Pat</td>\n<td {cell}>100</td>\n</tr>\n'
+            f'<tr>\n<td {cell}>Sam</td>\n<td {cell}>100</td>\n</tr>\n</tbody>\n</table>\n'))
 
     def test_the_handling_fee_is_no_longer_in_the_pricing(self):
         # Older templates may still use it: it renders blank (SPEC DR-88).
@@ -115,6 +120,49 @@ class JinjaConfirmationEmailTests(APITestCase):
         self.event.save()
         self.register()
         self.assertEqual(mail.outbox, [])
+
+
+class MarkdownToHtmlTests(SimpleTestCase):
+    '''
+    The HTML part of every email, and the email preview (#1071): markdown
+    tables get inline borders and padding; raw HTML stays out.
+    '''
+    CELL = 'border: 1px solid #ccc; padding: 4px 8px;'
+
+    def test_a_table_gets_inline_borders_and_padding(self):
+        html = markdown_to_html('| a | b |\n|---|---|\n| 1 | 2 |\n')
+        self.assertIn('<table style="border-collapse: collapse;">', html)
+        self.assertIn(f'<th style="{self.CELL}">a</th>', html)
+        self.assertIn(f'<td style="{self.CELL}">2</td>', html)
+        self.assertNotRegex(html, r'<t[hd]>')
+
+    def test_column_alignment_is_kept(self):
+        html = markdown_to_html('| l | c | r | n |\n|:--|:-:|--:|---|\n| 1 | 2 | 3 | 4 |\n')
+        for align in ('left', 'center', 'right'):
+            self.assertIn(
+                f'<th align="{align}" style="{self.CELL} text-align: {align};">', html)
+            self.assertIn(
+                f'<td align="{align}" style="{self.CELL} text-align: {align};">', html)
+        self.assertIn(f'<th style="{self.CELL}">n</th>', html)
+        self.assertIn(f'<td style="{self.CELL}">4</td>', html)
+
+    def test_raw_html_is_still_left_out(self):
+        html = markdown_to_html(
+            '<table border=1><tr><td style="color: red">raw</td></tr></table>\n\n'
+            'An inline <td> tag, and `<td>` as code.\n\n'
+            '| a |\n|---|\n| <b>bold</b> |\n')
+        self.assertNotIn('border=1', html)
+        self.assertNotIn('color: red', html)
+        self.assertNotIn('<b>', html)
+        self.assertIn('<p>An inline <!-- raw HTML omitted --> tag, and '
+                      '<code>&lt;td&gt;</code> as code.</p>', html)
+        # Only the generated table is styled: one table, one header cell, one cell.
+        self.assertEqual(html.count('<table style='), 1)
+        self.assertEqual(html.count(f'style="{self.CELL}"'), 2)
+
+    def test_markdown_without_a_table_is_unchanged(self):
+        self.assertEqual(markdown_to_html('# Hi\n\n* one\n'),
+                         '<h1>Hi</h1>\n<ul>\n<li>one</li>\n</ul>\n')
 
 
 class JinjaInvitationEmailTests(APITestCase):
