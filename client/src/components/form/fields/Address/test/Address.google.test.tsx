@@ -66,6 +66,7 @@ describe('Address field (Google autocomplete)', () => {
       expect.any(HTMLElement),
       'test-key',
       expect.any(Function),
+      expect.any(Function),
     );
     expect(screen.queryByRole('textbox', { name: 'Street' })).not.toBeInTheDocument();
   });
@@ -86,6 +87,36 @@ describe('Address field (Google autocomplete)', () => {
     expect(onChange.mock.calls.at(-1)?.[0]).toEqual({ address: mendocino });
     expect(screen.getByRole('textbox', { name: 'City' })).toHaveValue('Mendocino');
     expect(screen.getByRole('textbox', { name: 'ZIP' })).toHaveValue('95460');
+  });
+
+  it('says so when the chosen address cannot be looked up, until a choice succeeds', () => {
+    const onChange = vi.fn();
+    renderForm(<JsonSchemaForm schema={schema} uiSchema={uiSchema} onChange={onChange} />);
+    const onLookupError = mountPlaceAutocomplete.mock.calls[0]?.[3] as (error: unknown) => void;
+    onChange.mockClear();
+
+    act(() => onLookupError(new Error('lookup failed')));
+
+    expect(screen.getByRole('alert')).toHaveTextContent(/couldn't look up that address/);
+    expect(onChange).not.toHaveBeenCalled();
+
+    act(() => onSelectAt(0)(mendocino));
+
+    expect(screen.queryByText(/couldn't look up that address/)).not.toBeInTheDocument();
+    expect(onChange.mock.calls.at(-1)?.[0]).toEqual({ address: mendocino });
+  });
+
+  it('clears a failed lookup once the autocomplete is mounted afresh', () => {
+    const { rerender } = renderForm(<JsonSchemaForm schema={schema} uiSchema={uiSchema} />);
+    const onLookupError = mountPlaceAutocomplete.mock.calls[0]?.[3] as (error: unknown) => void;
+    act(() => onLookupError(new Error('lookup failed')));
+    expect(screen.getByText(/couldn't look up that address/)).toBeInTheDocument();
+
+    rerender(<JsonSchemaForm schema={schema} uiSchema={uiSchema} disabled />);
+    rerender(<JsonSchemaForm schema={schema} uiSchema={uiSchema} />);
+
+    expect(mountPlaceAutocomplete).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText(/couldn't look up that address/)).not.toBeInTheDocument();
   });
 
   it('drops a choice that arrives after the field is gone from a form still shown', () => {

@@ -3094,7 +3094,9 @@ the rjsf v4→v6 upgrade notes: §15, DR-4.) The wrapper must:
   (Places API New) that, on selection, populates all sub-fields; suppresses Enter-to-submit while
   the autocomplete list is open. A selection writes to the field's current position (a camper's
   field moves when an earlier camper is removed), and one still being looked up when the field
-  goes away is dropped.
+  goes away is dropped. Only the latest selection counts: an earlier one whose lookup returns
+  later writes nothing. If the latest selection's lookup fails, nothing is written and the
+  street field says so until a selection succeeds.
 - **LodgingRequested** — cascading select that walks the lodging tree level by level; only a
   leaf may be the final choice; tracks the chosen path; shows its validation errors (including
   those for its `id`/`choices`) under the last dropdown. The server's lodging nodes (on the
