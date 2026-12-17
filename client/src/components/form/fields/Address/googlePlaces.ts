@@ -3,8 +3,9 @@
  * used when a Google Maps API key is configured; with no key the Address field
  * falls back to plain inputs. Built on the non-deprecated `PlaceAutocompleteElement`.
  *
- * Note: this path requires a real API key to exercise, so it isn't covered by
- * the unit tests (which run the plain-input fallback).
+ * Note: the Places element needs a real API key to exercise, so the unit tests
+ * run the plain-input fallback, mock this module to check what the Address field
+ * writes when a place is chosen, or run it against a stand-in `google` global.
  */
 
 export interface ParsedAddress {
@@ -75,17 +76,22 @@ export function mountPlaceAutocomplete(
     .then(async () => {
       if (cancelled) return;
       await google.maps.importLibrary('places');
+      // The field may have gone while the library loaded.
+      if (cancelled) return;
       element = new google.maps.places.PlaceAutocompleteElement();
       // [Enter] should not submit the registration form while choosing an address.
       element.addEventListener('keydown', (event) => {
         if (event.key === 'Enter') event.preventDefault();
       });
       element.addEventListener('gmp-select', (event) => {
-        void (async () => {
-          const place = event.placePrediction.toPlace();
-          await place.fetchFields({ fields: ['addressComponents'] });
-          onSelect(parseAddressComponents(place.addressComponents));
-        })();
+        const place = event.placePrediction.toPlace();
+        void place.fetchFields({ fields: ['addressComponents'] }).then(
+          () => onSelect(parseAddressComponents(place.addressComponents)),
+          (error: unknown) => {
+            // The lookup failed, so nothing is written: the choice can be made again.
+            console.error('Google Places could not look up the chosen address', error);
+          },
+        );
       });
       container.replaceChildren(element);
     })
