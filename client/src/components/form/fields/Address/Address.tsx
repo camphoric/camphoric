@@ -10,7 +10,7 @@
 
 import { Input, Select, Stack, TextInput, Title } from '@mantine/core';
 import type { FieldProps, RJSFSchema } from '@rjsf/utils';
-import { type ChangeEvent, useEffect, useRef } from 'react';
+import { type ChangeEvent, useEffect, useRef, useState } from 'react';
 
 import { mountPlaceAutocomplete, type ParsedAddress } from './googlePlaces';
 
@@ -30,6 +30,10 @@ interface CountrySchema {
 
 const googleApiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY;
 
+/** Shown on the street field when Google can't look up the chosen address. */
+const LOOKUP_FAILED =
+  "We couldn't look up that address, so it wasn't filled in. Please choose it again.";
+
 export function Address(props: FieldProps) {
   const value = (props.formData ?? {}) as AddressValue;
   const schemaProperties = (props.schema.properties ?? {}) as Record<string, RJSFSchema>;
@@ -37,6 +41,7 @@ export function Address(props: FieldProps) {
   const autocompleteRef = useRef<HTMLDivElement>(null);
   const locked = Boolean(props.disabled || props.readonly);
   const useGoogle = Boolean(googleApiKey) && !locked;
+  const [lookupFailed, setLookupFailed] = useState(false);
 
   const change = (patch: Partial<AddressValue>) =>
     props.onChange({ ...value, ...patch }, props.fieldPathId.path);
@@ -45,7 +50,10 @@ export function Address(props: FieldProps) {
     change({ [key]: event.currentTarget.value || undefined });
 
   // A choice writes the whole parsed address.
-  const choosePlace = (address: ParsedAddress) => props.onChange(address, props.fieldPathId.path);
+  const choosePlace = (address: ParsedAddress) => {
+    setLookupFailed(false);
+    props.onChange(address, props.fieldPathId.path);
+  };
 
   // The autocomplete is mounted once, so it reads the latest onChange and path
   // through a ref: a camper's field can move to another index in the list.
@@ -56,15 +64,25 @@ export function Address(props: FieldProps) {
 
   // Mount the Google autocomplete while it's shown. A choice still being looked
   // up when the field goes (its camper removed, the form disabled) is dropped.
+  // A failed lookup writes nothing and says so, until the next choice succeeds.
   useEffect(() => {
     if (!useGoogle || !googleApiKey || !autocompleteRef.current) return;
     let isShown = true;
-    const unmount = mountPlaceAutocomplete(autocompleteRef.current, googleApiKey, (address) => {
-      if (isShown) choosePlaceRef.current(address);
-    });
+    const unmount = mountPlaceAutocomplete(
+      autocompleteRef.current,
+      googleApiKey,
+      (address) => {
+        if (isShown) choosePlaceRef.current(address);
+      },
+      () => {
+        if (isShown) setLookupFailed(true);
+      },
+    );
     return () => {
       isShown = false;
       unmount();
+      // A remounted autocomplete starts empty, so an earlier failure no longer applies.
+      setLookupFailed(false);
     };
   }, [useGoogle]);
 
@@ -81,6 +99,9 @@ export function Address(props: FieldProps) {
         <Input.Wrapper
           label={labelFor('street_address', 'Street address')}
           required={isRequired('street_address')}
+          error={lookupFailed ? LOOKUP_FAILED : undefined}
+          // Google's element isn't wired to the wrapper's description, so announce it.
+          errorProps={{ role: 'alert' }}
         >
           <div ref={autocompleteRef} />
         </Input.Wrapper>

@@ -62,14 +62,19 @@ function parseAddressComponents(
 /**
  * Mount a Google `PlaceAutocompleteElement` inside `container`. On selection it
  * resolves the address components and calls `onSelect` with all sub-fields, so
- * the form can populate them atomically. Returns a cleanup function.
+ * the form can populate them atomically. Only the latest choice is reported: one
+ * made again before an earlier lookup returns makes that lookup's result moot.
+ * If the latest lookup fails, `onLookupError` is called and nothing is selected.
+ * Returns a cleanup function, after which nothing is reported.
  */
 export function mountPlaceAutocomplete(
   container: HTMLElement,
   apiKey: string,
   onSelect: (address: ParsedAddress) => void,
+  onLookupError?: (error: unknown) => void,
 ): () => void {
   let cancelled = false;
+  let latestChoice = 0;
   let element: google.maps.places.PlaceAutocompleteElement | null = null;
 
   void loadGoogleMaps(apiKey)
@@ -84,12 +89,16 @@ export function mountPlaceAutocomplete(
         if (event.key === 'Enter') event.preventDefault();
       });
       element.addEventListener('gmp-select', (event) => {
+        const choice = ++latestChoice;
+        const isCurrent = () => !cancelled && choice === latestChoice;
         const place = event.placePrediction.toPlace();
         void place.fetchFields({ fields: ['addressComponents'] }).then(
-          () => onSelect(parseAddressComponents(place.addressComponents)),
+          () => {
+            if (isCurrent()) onSelect(parseAddressComponents(place.addressComponents));
+          },
           (error: unknown) => {
-            // The lookup failed, so nothing is written: the choice can be made again.
             console.error('Google Places could not look up the chosen address', error);
+            if (isCurrent()) onLookupError?.(error);
           },
         );
       });

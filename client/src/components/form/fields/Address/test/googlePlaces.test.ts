@@ -11,11 +11,16 @@ import { mountPlaceAutocomplete, type ParsedAddress } from '../googlePlaces';
 /** A promise the test settles by hand. */
 function deferred() {
   let resolve!: () => void;
-  const promise = new Promise<void>((r) => {
-    resolve = r;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<void>((res, rej) => {
+    resolve = res;
+    reject = rej;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
 }
+
+/** A place's address components, as Google returns them. */
+const town = (city: string) => [{ longText: city, types: ['locality', 'political'] }];
 
 /** Let pending promise callbacks run. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -91,21 +96,93 @@ describe('mountPlaceAutocomplete', () => {
     expect(container.childElementCount).toBe(0);
   });
 
-  it('logs a failed lookup of the chosen place, and reports nothing', async () => {
+  it('reports a failed lookup of the chosen place, and selects nothing', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     const failure = new Error('lookup failed');
     const container = document.createElement('div');
     const onSelect = vi.fn();
-    mountPlaceAutocomplete(container, 'test-key', onSelect);
+    const onLookupError = vi.fn();
+    mountPlaceAutocomplete(container, 'test-key', onSelect, onLookupError);
     await settle();
 
     choosePlace(container, () => Promise.reject(failure));
     await settle();
 
     expect(onSelect).not.toHaveBeenCalled();
+    expect(onLookupError).toHaveBeenCalledWith(failure);
     expect(consoleError).toHaveBeenCalledWith(
       'Google Places could not look up the chosen address',
       failure,
     );
+  });
+
+  it('reports only the latest choice when an earlier lookup returns last', async () => {
+    const container = document.createElement('div');
+    const onSelect = vi.fn<(address: ParsedAddress) => void>();
+    mountPlaceAutocomplete(container, 'test-key', onSelect);
+    await settle();
+    const albion = deferred();
+    const elk = deferred();
+
+    choosePlace(container, () => albion.promise, town('Albion'));
+    choosePlace(container, () => elk.promise, town('Elk'));
+    elk.resolve();
+    await settle();
+    albion.resolve();
+    await settle();
+
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ city: 'Elk' }));
+  });
+
+  it('ignores the failure of a lookup a later choice replaced', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const container = document.createElement('div');
+    const onSelect = vi.fn<(address: ParsedAddress) => void>();
+    const onLookupError = vi.fn();
+    mountPlaceAutocomplete(container, 'test-key', onSelect, onLookupError);
+    await settle();
+    const albion = deferred();
+
+    choosePlace(container, () => albion.promise, town('Albion'));
+    choosePlace(container, () => Promise.resolve(), town('Elk'));
+    await settle();
+    albion.reject(new Error('lookup failed'));
+    await settle();
+
+    expect(onLookupError).not.toHaveBeenCalled();
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ city: 'Elk' }));
+  });
+
+  it('reports nothing for a lookup that returns after cleanup', async () => {
+    const container = document.createElement('div');
+    const onSelect = vi.fn();
+    const onLookupError = vi.fn();
+    const unmount = mountPlaceAutocomplete(container, 'test-key', onSelect, onLookupError);
+    await settle();
+    const lookup = deferred();
+
+    choosePlace(container, () => lookup.promise, town('Elk'));
+    unmount();
+    lookup.resolve();
+    await settle();
+
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('reports nothing for a lookup that fails after cleanup', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const container = document.createElement('div');
+    const onLookupError = vi.fn();
+    const unmount = mountPlaceAutocomplete(container, 'test-key', vi.fn(), onLookupError);
+    await settle();
+    const lookup = deferred();
+
+    choosePlace(container, () => lookup.promise, town('Elk'));
+    unmount();
+    lookup.reject(new Error('lookup failed'));
+    await settle();
+
+    expect(onLookupError).not.toHaveBeenCalled();
   });
 });
