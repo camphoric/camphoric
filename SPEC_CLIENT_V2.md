@@ -25,7 +25,7 @@ v1 client was retired (§15, DR-115) — see §15 (Decision Records) for the dec
 - §12 — Behaviors to Preserve (and Pitfalls to Improve in V2)
 - §13 — Open Questions and Decisions to Resolve
 - §14 — Future Feature: Plugin System
-- §15 — Decision Records (DR-1…DR-187)
+- §15 — Decision Records (DR-1…DR-189)
 - Appendix A — Backend / API Dependencies
 - Appendix B — Suggested Build Order
 
@@ -3096,7 +3096,12 @@ the rjsf v4→v6 upgrade notes: §15, DR-4.) The wrapper must:
   field moves when an earlier camper is removed), and one still being looked up when the field
   goes away is dropped. Only the latest selection counts: an earlier one whose lookup returns
   later writes nothing. If the latest selection's lookup fails, nothing is written and the
-  street field says so until a selection succeeds.
+  street field says so until a selection succeeds. If Google can't be used — its script or Places
+  library doesn't load within 10 seconds (blocked, offline, stalled), Google refuses the key, or
+  the autocomplete has a request denied — the street is a plain text input instead, keeping any
+  address already written, and the cursor if it was in the street field. A failed or slow load is
+  tried again when another Address field mounts; a refused key isn't, until the page is reloaded
+  (§15, DR-189).
 - **LodgingRequested** — cascading select that walks the lodging tree level by level; only a
   leaf may be the final choice; tracks the chosen path; shows its validation errors (including
   those for its `id`/`choices`) under the last dropdown. The server's lodging nodes (on the
@@ -8178,6 +8183,26 @@ since safe mode drops `<table border=1>` and `style="…"`.
 inline styles survive. Turning off safe mode so templates write their own HTML — undoes the
 reason raw HTML is left out of email. A `border` attribute on the table — Gmail and Outlook draw
 it inconsistently and it gives no padding.
+
+### DR-189 — The street address falls back to a plain input when Google can't be used
+
+**Decision:** With a Google Maps key configured, the Address field's street is Google's
+autocomplete only while Google can be used. It becomes a plain text input, for that field's
+lifetime, when the Maps script or Places library fails or takes more than 10 seconds to load,
+when the Maps API refuses the key (its `gm_authFailure` callback), or when the autocomplete
+element reports a denied request (`gmp-error`, e.g. a key not allowed to use Places API (New)).
+A failed or timed-out load isn't remembered, so the next Address field to mount tries again; a
+refused key is remembered until the page is reloaded.
+**Context:** Only a selection in Google's element writes the street, so an element that never
+appears (an ad blocker, a stalled request) or never suggests anything (a key the Places API
+refuses) left no way to enter a street, and a required one blocked registration. A load failure
+is often passing (a dropped connection), while a refused key fails the same way every time until
+the key's settings change.
+**Alternatives:** Showing an error and no input — the registrant still can't go on. A street
+input beside the autocomplete at all times — two inputs for one value, with the typed and chosen
+ones able to disagree. Retrying a refused key on each mount — every new camper's field would
+wait on a request Google is bound to refuse. No time limit — a stalled request can leave the
+field empty for minutes.
 
 ## Appendix A — Backend / API Dependencies
 

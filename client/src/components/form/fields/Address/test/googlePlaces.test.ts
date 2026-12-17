@@ -1,12 +1,16 @@
 /**
  * mountPlaceAutocomplete against a stand-in `google` global: the real Places
  * element needs a key and network. With `google.maps` already present the
- * loader adds no script tag.
+ * loader adds no script tag; without it, the test settles the script tag's
+ * load by hand. The module keeps loader state, so each test loads it afresh.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { mountPlaceAutocomplete, type ParsedAddress } from '../googlePlaces';
+import type { ParsedAddress } from '../googlePlaces';
+
+let mountPlaceAutocomplete: typeof import('../googlePlaces').mountPlaceAutocomplete;
+let LOAD_TIMEOUT_MS: number;
 
 /** A promise the test settles by hand. */
 function deferred() {
@@ -28,7 +32,9 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 let importLibrary: ReturnType<typeof vi.fn>;
 let PlaceAutocompleteElement: ReturnType<typeof vi.fn>;
 
-beforeEach(() => {
+beforeEach(async () => {
+  vi.resetModules();
+  ({ mountPlaceAutocomplete, LOAD_TIMEOUT_MS } = await import('../googlePlaces'));
   importLibrary = vi.fn(() => Promise.resolve());
   // A plain element stands in for Google's custom element.
   PlaceAutocompleteElement = vi.fn(function PlaceAutocompleteElement() {
@@ -37,9 +43,19 @@ beforeEach(() => {
   vi.stubGlobal('google', { maps: { importLibrary, places: { PlaceAutocompleteElement } } });
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  delete window.gm_authFailure;
+  mapsScripts().forEach((script) => script.remove());
 });
+
+/** Google refusing the key: the Maps JS API calls this global. */
+const refuseKey = () => window.gm_authFailure?.();
+
+/** The Maps JS API script tags the loader has added. */
+const mapsScripts = () =>
+  Array.from(document.head.querySelectorAll('script[src*="maps.googleapis.com"]'));
 
 /** Choose a place in the mounted element, whose lookup `fetchFields` does. */
 function choosePlace(
@@ -58,7 +74,7 @@ describe('mountPlaceAutocomplete', () => {
   it('reports the chosen place as address sub-fields', async () => {
     const container = document.createElement('div');
     const onSelect = vi.fn<(address: ParsedAddress) => void>();
-    mountPlaceAutocomplete(container, 'test-key', onSelect);
+    mountPlaceAutocomplete(container, 'test-key', { onSelect });
     await settle();
 
     choosePlace(container, () => Promise.resolve(), [
@@ -84,7 +100,7 @@ describe('mountPlaceAutocomplete', () => {
     const library = deferred();
     importLibrary.mockReturnValue(library.promise);
     const container = document.createElement('div');
-    const unmount = mountPlaceAutocomplete(container, 'test-key', vi.fn());
+    const unmount = mountPlaceAutocomplete(container, 'test-key', { onSelect: vi.fn() });
     await settle();
     expect(importLibrary).toHaveBeenCalledWith('places');
 
@@ -102,7 +118,7 @@ describe('mountPlaceAutocomplete', () => {
     const container = document.createElement('div');
     const onSelect = vi.fn();
     const onLookupError = vi.fn();
-    mountPlaceAutocomplete(container, 'test-key', onSelect, onLookupError);
+    mountPlaceAutocomplete(container, 'test-key', { onSelect, onLookupError });
     await settle();
 
     choosePlace(container, () => Promise.reject(failure));
@@ -119,7 +135,7 @@ describe('mountPlaceAutocomplete', () => {
   it('reports only the latest choice when an earlier lookup returns last', async () => {
     const container = document.createElement('div');
     const onSelect = vi.fn<(address: ParsedAddress) => void>();
-    mountPlaceAutocomplete(container, 'test-key', onSelect);
+    mountPlaceAutocomplete(container, 'test-key', { onSelect });
     await settle();
     const albion = deferred();
     const elk = deferred();
@@ -140,7 +156,7 @@ describe('mountPlaceAutocomplete', () => {
     const container = document.createElement('div');
     const onSelect = vi.fn<(address: ParsedAddress) => void>();
     const onLookupError = vi.fn();
-    mountPlaceAutocomplete(container, 'test-key', onSelect, onLookupError);
+    mountPlaceAutocomplete(container, 'test-key', { onSelect, onLookupError });
     await settle();
     const albion = deferred();
 
@@ -158,7 +174,7 @@ describe('mountPlaceAutocomplete', () => {
     const container = document.createElement('div');
     const onSelect = vi.fn();
     const onLookupError = vi.fn();
-    const unmount = mountPlaceAutocomplete(container, 'test-key', onSelect, onLookupError);
+    const unmount = mountPlaceAutocomplete(container, 'test-key', { onSelect, onLookupError });
     await settle();
     const lookup = deferred();
 
@@ -174,7 +190,7 @@ describe('mountPlaceAutocomplete', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const container = document.createElement('div');
     const onLookupError = vi.fn();
-    const unmount = mountPlaceAutocomplete(container, 'test-key', vi.fn(), onLookupError);
+    const unmount = mountPlaceAutocomplete(container, 'test-key', { onSelect: vi.fn(), onLookupError });
     await settle();
     const lookup = deferred();
 
@@ -184,5 +200,150 @@ describe('mountPlaceAutocomplete', () => {
     await settle();
 
     expect(onLookupError).not.toHaveBeenCalled();
+  });
+});
+
+describe('mountPlaceAutocomplete when Google cannot be loaded', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  it("reports a script that won't load, and tries again on the next mount", async () => {
+    vi.stubGlobal('google', undefined);
+    const onLoadError = vi.fn();
+    mountPlaceAutocomplete(document.createElement('div'), 'test-key', {
+      onSelect: vi.fn(),
+      onLoadError,
+    });
+    expect(mapsScripts()).toHaveLength(1);
+
+    mapsScripts()[0].dispatchEvent(new Event('error'));
+    await settle();
+
+    expect(onLoadError).toHaveBeenCalledTimes(1);
+    expect(mapsScripts()).toHaveLength(0);
+
+    mountPlaceAutocomplete(document.createElement('div'), 'test-key', { onSelect: vi.fn() });
+    expect(mapsScripts()).toHaveLength(1);
+  });
+
+  it("reports a Places library that won't load", async () => {
+    importLibrary.mockRejectedValue(new Error('places failed'));
+    const container = document.createElement('div');
+    const onLoadError = vi.fn();
+    mountPlaceAutocomplete(container, 'test-key', { onSelect: vi.fn(), onLoadError });
+    await settle();
+
+    expect(onLoadError).toHaveBeenCalledTimes(1);
+    expect(PlaceAutocompleteElement).not.toHaveBeenCalled();
+  });
+
+  it('reports Google refusing the key, then fails every later mount at once', async () => {
+    const earlierHandler = vi.fn();
+    window.gm_authFailure = earlierHandler;
+    const onLoadError = vi.fn();
+    mountPlaceAutocomplete(document.createElement('div'), 'test-key', {
+      onSelect: vi.fn(),
+      onLoadError,
+    });
+    await settle();
+    expect(PlaceAutocompleteElement).toHaveBeenCalledTimes(1);
+
+    refuseKey();
+
+    expect(onLoadError).toHaveBeenCalledTimes(1);
+    expect(earlierHandler).toHaveBeenCalled();
+
+    const laterLoadError = vi.fn();
+    mountPlaceAutocomplete(document.createElement('div'), 'test-key', {
+      onSelect: vi.fn(),
+      onLoadError: laterLoadError,
+    });
+    await settle();
+    expect(laterLoadError).toHaveBeenCalledTimes(1);
+    expect(PlaceAutocompleteElement).toHaveBeenCalledTimes(1);
+  });
+
+  it('creates no element when Google refuses the key while the library loads', async () => {
+    const library = deferred();
+    importLibrary.mockReturnValue(library.promise);
+    const onLoadError = vi.fn();
+    mountPlaceAutocomplete(document.createElement('div'), 'test-key', {
+      onSelect: vi.fn(),
+      onLoadError,
+    });
+    await settle();
+
+    refuseKey();
+    library.resolve();
+    await settle();
+
+    expect(onLoadError).toHaveBeenCalledTimes(1);
+    expect(PlaceAutocompleteElement).not.toHaveBeenCalled();
+  });
+
+  it('reports nothing for a load that fails after cleanup', async () => {
+    vi.stubGlobal('google', undefined);
+    const onLoadError = vi.fn();
+    const unmount = mountPlaceAutocomplete(document.createElement('div'), 'test-key', {
+      onSelect: vi.fn(),
+      onLoadError,
+    });
+
+    unmount();
+    mapsScripts()[0].dispatchEvent(new Event('error'));
+    await settle();
+    refuseKey();
+
+    expect(onLoadError).not.toHaveBeenCalled();
+  });
+  it('reports the element having a request denied, and selects nothing after', async () => {
+    const container = document.createElement('div');
+    const onSelect = vi.fn();
+    const onLoadError = vi.fn();
+    mountPlaceAutocomplete(container, 'test-key', { onSelect, onLoadError });
+    await settle();
+
+    container.firstElementChild!.dispatchEvent(new Event('gmp-error'));
+    container.firstElementChild!.dispatchEvent(new Event('gmp-error'));
+
+    expect(onLoadError).toHaveBeenCalledTimes(1);
+    choosePlace(container, () => Promise.resolve(), town('Elk'));
+    await settle();
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('gives up on a load that hangs, and creates no element if it finishes later', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const library = deferred();
+    importLibrary.mockReturnValue(library.promise);
+    const onLoadError = vi.fn();
+    mountPlaceAutocomplete(document.createElement('div'), 'test-key', {
+      onSelect: vi.fn(),
+      onLoadError,
+    });
+
+    await vi.advanceTimersByTimeAsync(LOAD_TIMEOUT_MS - 1);
+    expect(onLoadError).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(onLoadError).toHaveBeenCalledTimes(1);
+
+    library.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(PlaceAutocompleteElement).not.toHaveBeenCalled();
+  });
+
+  it('reports nothing once the element is shown in time', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const onLoadError = vi.fn();
+    mountPlaceAutocomplete(document.createElement('div'), 'test-key', {
+      onSelect: vi.fn(),
+      onLoadError,
+    });
+
+    await vi.advanceTimersByTimeAsync(LOAD_TIMEOUT_MS * 2);
+
+    expect(PlaceAutocompleteElement).toHaveBeenCalledTimes(1);
+    expect(onLoadError).not.toHaveBeenCalled();
   });
 });
