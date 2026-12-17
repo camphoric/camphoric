@@ -44,13 +44,28 @@ export function Address(props: FieldProps) {
   const setField = (key: keyof AddressValue) => (event: ChangeEvent<HTMLInputElement>) =>
     change({ [key]: event.currentTarget.value || undefined });
 
-  // Mount the Google autocomplete while it's shown; it reports the whole address on select.
+  // A choice writes the whole parsed address.
+  const choosePlace = (address: ParsedAddress) => props.onChange(address, props.fieldPathId.path);
+
+  // The autocomplete is mounted once, so it reads the latest onChange and path
+  // through a ref: a camper's field can move to another index in the list.
+  const choosePlaceRef = useRef(choosePlace);
+  useEffect(() => {
+    choosePlaceRef.current = choosePlace;
+  });
+
+  // Mount the Google autocomplete while it's shown. A choice still being looked
+  // up when the field goes (its camper removed, the form disabled) is dropped.
   useEffect(() => {
     if (!useGoogle || !googleApiKey || !autocompleteRef.current) return;
-    return mountPlaceAutocomplete(autocompleteRef.current, googleApiKey, (address) =>
-      props.onChange(address, props.fieldPathId.path),
-    );
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- remount only when shown or hidden
+    let isShown = true;
+    const unmount = mountPlaceAutocomplete(autocompleteRef.current, googleApiKey, (address) => {
+      if (isShown) choosePlaceRef.current(address);
+    });
+    return () => {
+      isShown = false;
+      unmount();
+    };
   }, [useGoogle]);
 
   const labelFor = (key: string, fallback: string) =>
