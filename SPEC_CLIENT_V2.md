@@ -2,7 +2,7 @@
 
 **Status:** Living specification for the client (`client/`), which the V2 rebuild became when the
 v1 client was retired (§15, DR-115) — see §15 (Decision Records) for the decision history.
-**Last updated:** 2026-12-15
+**Last updated:** 2026-12-17
 
 > **Note:** this spec was written for the V2 rebuild, which has now replaced the v1 client. It
 > still carries the migration rationale (the "the current implementation used …" notes, which
@@ -3092,7 +3092,9 @@ the rjsf v4→v6 upgrade notes: §15, DR-4.) The wrapper must:
 - **Address** — composite address (street, city, state/province, zip, optional country) with
   optional address autocomplete on the street field via Google's `PlaceAutocompleteElement`
   (Places API New) that, on selection, populates all sub-fields; suppresses Enter-to-submit while
-  the autocomplete list is open.
+  the autocomplete list is open. A selection writes to the field's current position (a camper's
+  field moves when an earlier camper is removed), and one still being looked up when the field
+  goes away is dropped.
 - **LodgingRequested** — cascading select that walks the lodging tree level by level; only a
   leaf may be the final choice; tracks the chosen path; shows its validation errors (including
   those for its `id`/`choices`) under the last dropdown. The server's lodging nodes (on the
