@@ -136,7 +136,7 @@ describe('Address field (Google autocomplete)', () => {
     );
     expect(screen.queryByRole('textbox', { name: 'Street' })).not.toBeInTheDocument();
 
-    act(() => handlersAt(0).onLoadError!(new Error('blocked')));
+    act(() => handlersAt(0).onLoadError!(new Error('blocked'), ''));
 
     const street = screen.getByRole('textbox', { name: 'Street' });
     expect(street).toHaveValue('1 Main St');
@@ -158,9 +158,28 @@ describe('Address field (Google autocomplete)', () => {
     (mountPlaceAutocomplete.mock.calls[0]?.[0] as HTMLElement).append(googleInput);
     googleInput.focus();
 
-    act(() => handlersAt(0).onLoadError!(new Error('denied')));
+    act(() => handlersAt(0).onLoadError!(new Error('denied'), ''));
 
     expect(screen.getByRole('textbox', { name: 'Street' })).toHaveFocus();
+  });
+
+  it("carries the text typed into Google's input over to the plain street input", () => {
+    const onChange = vi.fn();
+    renderForm(
+      <JsonSchemaForm
+        schema={schema}
+        uiSchema={uiSchema}
+        formData={{ address: { city: 'Albion' } }}
+        onChange={onChange}
+      />,
+    );
+
+    act(() => handlersAt(0).onLoadError!(new Error('denied'), '12 Main'));
+
+    expect(screen.getByRole('textbox', { name: 'Street' })).toHaveValue('12 Main');
+    expect(onChange.mock.calls.at(-1)?.[0]).toEqual({
+      address: { street_address: '12 Main', city: 'Albion' },
+    });
   });
 
   it('drops a choice that arrives after the field is gone from a form still shown', () => {

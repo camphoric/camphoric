@@ -60,33 +60,39 @@ export function Address(props: FieldProps) {
     props.onChange(address, props.fieldPathId.path);
   };
 
-  // The autocomplete is mounted once, so it reads the latest onChange and path
-  // through a ref: a camper's field can move to another index in the list.
-  const choosePlaceRef = useRef(choosePlace);
+  // Text typed into Google's input, carried over when the plain input replaces it.
+  const keepTypedStreet = (typed: string) => {
+    if (typed && typed !== value.street_address) change({ street_address: typed });
+  };
+
+  // The autocomplete is mounted once, so it reads the latest value, onChange and
+  // path through a ref: a camper's field can move to another index in the list.
+  const latestRef = useRef({ choosePlace, keepTypedStreet });
   useEffect(() => {
-    choosePlaceRef.current = choosePlace;
+    latestRef.current = { choosePlace, keepTypedStreet };
   });
 
   // Mount the Google autocomplete while it's shown. A choice still being looked
   // up when the field goes (its camper removed, the form disabled) is dropped.
   // A failed lookup writes nothing and says so, until the next choice succeeds.
-  // If Google can't be loaded (blocked, offline, key refused), the street falls
-  // back to a plain input, keeping any address already written.
+  // If Google can't be used (blocked, offline, key refused), the street falls back
+  // to a plain input, keeping the address already written or the text being typed.
   useEffect(() => {
     if (!useGoogle || !googleApiKey || !autocompleteRef.current) return;
     let isShown = true;
     const unmount = mountPlaceAutocomplete(autocompleteRef.current, googleApiKey, {
       onSelect: (address) => {
-        if (isShown) choosePlaceRef.current(address);
+        if (isShown) latestRef.current.choosePlace(address);
       },
       onLookupError: () => {
         if (isShown) setLookupFailed(true);
       },
-      onLoadError: () => {
+      onLoadError: (_error, typed) => {
         if (!isShown) return;
         refocusStreetRef.current = Boolean(
           autocompleteRef.current?.contains(document.activeElement),
         );
+        latestRef.current.keepTypedStreet(typed);
         setGoogleUnavailable(true);
       },
     });

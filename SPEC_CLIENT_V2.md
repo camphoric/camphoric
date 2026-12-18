@@ -3098,10 +3098,11 @@ the rjsf v4→v6 upgrade notes: §15, DR-4.) The wrapper must:
   later writes nothing. If the latest selection's lookup fails, nothing is written and the
   street field says so until a selection succeeds. If Google can't be used — its script or Places
   library doesn't load within 10 seconds (blocked, offline, stalled), Google refuses the key, or
-  the autocomplete has a request denied — the street is a plain text input instead, keeping any
-  address already written, and the cursor if it was in the street field. A failed or slow load is
-  tried again when another Address field mounts; a refused key isn't, until the page is reloaded
-  (§15, DR-189).
+  the autocomplete has a request denied — the street is a plain text input instead, keeping the
+  street already written or any text typed since the last selection, and the cursor if it was in
+  the street field. A load that failed is requested again when another Address field mounts, and
+  one still pending is waited on again for up to 10 seconds; a refused key applies to every
+  Address field until the page is reloaded, a denied request to its own field (§15, DR-189).
 - **LodgingRequested** — cascading select that walks the lodging tree level by level; only a
   leaf may be the final choice; tracks the chosen path; shows its validation errors (including
   those for its `id`/`choices`) under the last dropdown. The server's lodging nodes (on the
@@ -8191,18 +8192,25 @@ autocomplete only while Google can be used. It becomes a plain text input, for t
 lifetime, when the Maps script or Places library fails or takes more than 10 seconds to load,
 when the Maps API refuses the key (its `gm_authFailure` callback), or when the autocomplete
 element reports a denied request (`gmp-error`, e.g. a key not allowed to use Places API (New)).
-A failed or timed-out load isn't remembered, so the next Address field to mount tries again; a
-refused key is remembered until the page is reloaded.
+The plain input keeps the street already written, or the text typed into Google's input since the
+last selection if there was any (after a selection Google's input shows its own display text,
+which isn't the street). A failed load isn't remembered, so the next Address field to mount
+requests the script again; a load still pending (stalled) is shared, and the next field waits on
+it for its own 10 seconds rather than requesting the script a second time. A refused key is
+remembered until the page is reloaded and switches every Address field on the page to plain; a
+denied request switches only its own field.
 **Context:** Only a selection in Google's element writes the street, so an element that never
 appears (an ad blocker, a stalled request) or never suggests anything (a key the Places API
 refuses) left no way to enter a street, and a required one blocked registration. A load failure
 is often passing (a dropped connection), while a refused key fails the same way every time until
-the key's settings change.
+the key's settings change. A denied request may be either (Google doesn't say), and since the
+typed text and cursor carry over, one field at a time giving way costs the registrant little.
 **Alternatives:** Showing an error and no input — the registrant still can't go on. A street
 input beside the autocomplete at all times — two inputs for one value, with the typed and chosen
 ones able to disagree. Retrying a refused key on each mount — every new camper's field would
-wait on a request Google is bound to refuse. No time limit — a stalled request can leave the
-field empty for minutes.
+wait on a request Google is bound to refuse. Requesting the script again after a time-out — a
+stalled first copy could still arrive, and Google's script misbehaves when included twice. No
+time limit — a stalled request can leave the field empty for minutes.
 
 ## Appendix A — Backend / API Dependencies
 
