@@ -11,12 +11,14 @@ import { Address } from './Address';
 import { BooleanField } from './BooleanField';
 import { Campers } from './Campers';
 import { LodgingRequested } from './LodgingRequested';
+import { ShortAddress } from './ShortAddress';
 
 export const customFields: RegistryFieldsType = {
   Address,
   BooleanField,
   Campers,
   LodgingRequested,
+  ShortAddress,
 };
 
-export { Address, BooleanField, Campers, LodgingRequested };
+export { Address, BooleanField, Campers, LodgingRequested, ShortAddress };

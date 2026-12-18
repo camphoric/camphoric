@@ -12,7 +12,7 @@ export {
   setRule,
   validateRules,
 } from './errorMessages';
-export { Address, Campers, customFields, LodgingRequested } from './fields';
+export { Address, Campers, customFields, LodgingRequested, ShortAddress } from './fields';
 export { type ErrorMessagesOptions, JsonSchemaForm, type JsonSchemaFormProps } from './JsonSchemaForm';
 export { createMessagingValidator } from './messagingValidator';
 export { isPlainObject, type ReviewItem, reviewItems } from './reviewItems';
