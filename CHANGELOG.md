@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.23.0](https://github.com/camphoric/camphoric/compare/v0.22.0...v0.23.0) (2026-12-18)
+
+
+### Features
+
+* **client:** add a ShortAddress form field for a ZIP code and city only ([e1fad3f](https://github.com/camphoric/camphoric/commit/e1fad3fb6536ccf9610d77cb16fd15bf3eed8760)), refs [#1075](https://github.com/camphoric/camphoric/issues/1075)
+
+
+### Bug Fixes
+
+* **client:** fall back to a plain street input when Google can't be used ([2ffc3d0](https://github.com/camphoric/camphoric/commit/2ffc3d073953312b5f996f1f2229155124d1f857))
+* **client:** keep only the latest address lookup, and show a failed one ([10fc4b6](https://github.com/camphoric/camphoric/commit/10fc4b6477fa4bcdad8ec688738cc7b43ef08bb3))
+* **client:** keep ShortAddress towns when one lookup fails, and honour ui:hideError ([c91b8f6](https://github.com/camphoric/camphoric/commit/c91b8f6868f04e3bc66c7151bba00438eaf1f5c2))
+* **client:** keep the street being typed when Google's autocomplete gives way ([be5621f](https://github.com/camphoric/camphoric/commit/be5621f36647ddf8db84e444ea0dd2dd58445812))
+* **client:** stop the Places autocomplete mounting late or failing silently ([69e5ac2](https://github.com/camphoric/camphoric/commit/69e5ac2153e08d64b90ed7f9beebafdf8f6702b6))
+* **client:** write Address autocomplete choices to the field's current path ([8b06e37](https://github.com/camphoric/camphoric/commit/8b06e372de53d486c61e0616084b1af235a14918))
+* **deps:** bump django from 6.1.3 to 6.1.4 in /server ([72e2360](https://github.com/camphoric/camphoric/commit/72e2360767de335cc6300500396c357451383575))
+* **email:** draw borders on Markdown tables in emails ([af43c36](https://github.com/camphoric/camphoric/commit/af43c361bd20c2255dac7ca3c8b74e650e617374)), refs [#1071](https://github.com/camphoric/camphoric/issues/1071)
+
 ## [0.22.0](https://github.com/camphoric/camphoric/compare/v0.21.0...v0.22.0) (2026-12-11)
 
 
