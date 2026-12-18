@@ -130,8 +130,9 @@ behaviors specified throughout this document.
 - **CSV:** `d3-dsv` (`csvParseRows`) to parse server-produced CSV report output into rows for a
   table preview (see §15, DR-21).
 - **Address autocomplete:** Google Maps **Places API (New)** — the `PlaceAutocompleteElement`
-  (with `@types/google.maps`) — injected at runtime when an API key is configured (see §15,
-  DR-23).
+  (with `@types/google.maps`) — injected at runtime when an API key is configured, for the
+  Address field; the ShortAddress field's town suggestions use the same API's autocomplete
+  predictions (`AutocompleteSuggestion`) (§9.1; see §15, DR-23, DR-188).
 - **Drag and drop:** `dnd-kit` (`@dnd-kit/core` + `@dnd-kit/sortable`) for the unassigned-
   camper → lodging-grid drops and the camper reorder lists. See §8.6 for the timeline/resize
   consideration.
@@ -3103,6 +3104,24 @@ the rjsf v4→v6 upgrade notes: §15, DR-4.) The wrapper must:
   the street field. A load that failed is requested again when another Address field mounts, and
   one still pending is waited on again for up to 10 seconds; a refused key applies to every
   Address field until the page is reloaded, a denied request to its own field (§15, DR-189).
+- **ShortAddress** — where someone comes from, as only a ZIP / postal code and a city (no street,
+  state or country), for an object schema with `zip_code` and `city` properties (§15, DR-188).
+  The ZIP comes first, then the city. The two inputs are labelled from the schema's property
+  titles (else "ZIP / Postal code" and "City"), marked required as the schema's `required` says,
+  and show their own validation errors; the object's `title` heads them. It writes only
+  `zip_code` and `city`, and leaves out an empty one — any other property already in the data
+  (say, a street from a full address) is dropped on the first edit, so a schema with
+  `additionalProperties: false` accepts the value; a value stored as a number is shown, and saved,
+  as text. When a Google API key is configured, once the ZIP is at least 3 characters and the
+  schema's `minLength`, and has stopped changing, the city input suggests the towns Google gives
+  for exactly that postal code (a code Google doesn't know, or a partial one, suggests none);
+  suggestions for an earlier ZIP are never shown. The field's `ui:options.regionCodes` (CLDR
+  codes, e.g. `['us', 'ca']`) limits the lookup to those countries, since one code can exist in
+  several (95460 is a ZIP in California and a postcode in France); without it, any country's.
+  The city can still be typed freely, and nothing is filled in without the registrant choosing
+  it. With no key there are no suggestions. A disabled or read-only form shows the inputs disabled and looks
+  nothing up. The review step (§7.2) and the admin's registration view show it as they show an
+  Address: a group under its title, with a row for each of the two values.
 - **LodgingRequested** — cascading select that walks the lodging tree level by level; only a
   leaf may be the final choice; tracks the chosen path; shows its validation errors (including
   those for its `id`/`choices`) under the last dropdown. The server's lodging nodes (on the
@@ -8185,6 +8204,35 @@ inline styles survive. Turning off safe mode so templates write their own HTML �
 reason raw HTML is left out of email. A `border` attribute on the table — Gmail and Outlook draw
 it inconsistently and it gives no padding.
 
+### DR-188 — A city-and-ZIP address is its own field, ZIP first
+
+**Decision:** An address that is only a ZIP / postal code and a city is a separate custom field,
+`ShortAddress` (§9.1), rather than the Address field drawing only the sub-fields its schema
+defines. It asks for the ZIP first; with a Google key, the city input then suggests the towns
+of that ZIP, looked up with Places Autocomplete (New) predictions of type `postal_code` that are
+exactly the code typed, each resolved to its locality (else postal town). Suggestions are only
+offered; the city is never filled in for the registrant.
+**Context:** Lark Camp dropped the billing address and asks each camper only for their town and
+ZIP code, so the carpool report can group campers by ZIP (#1075). Its schema has only `city` and
+`zip_code`, both required, and rejects other properties; the Address field always draws street,
+state and ZIP inputs and its autocomplete fills a whole street address. The ZIP is what the
+report uses, and from it the town is a short pick rather than something to spell out. Places
+Autocomplete (New) is the API the Address field already uses (DR-23), so a key needs nothing more
+enabled. A ZIP can span several towns, and Google may name a town by a different name than the
+one its residents use, so the town stays the registrant's choice. Only exact codes are resolved,
+so a partly typed ZIP doesn't suggest every town whose code starts with it, and at most three
+predictions are resolved, each being a details call. Five-digit codes are shared by several
+countries' postal systems, so an event can name the countries its registrants come from
+(`ui:options.regionCodes`); it isn't assumed, since the field isn't Lark's alone.
+**Alternatives:** Making Address draw only the sub-fields its schema defines — no new field name,
+but it changes Address for every event whose address schema leaves a sub-field out on purpose,
+and its street-address autocomplete would be the wrong lookup for a town. A single town-or-postal-
+code autocomplete above both inputs that fills them on a choice — it doesn't use the ZIP the
+registrant types. The Geocoding API, whose results for a postal code list every town in it
+(`postcode_localities`) — a further API to enable on the key. Filling in the city when the ZIP has
+a single town — writes an answer the registrant didn't give. A plain rjsf object — no layout of
+its own and no suggestions.
+
 ### DR-189 — The street address falls back to a plain input when Google can't be used
 
 **Decision:** With a Google Maps key configured, the Address field's street is Google's
@@ -8345,8 +8393,9 @@ must be coordinated with the backend. Grouped by status.
 ### A.5 — Client configuration (environment, not backend endpoints)
 
 - **`VITE_API_PROXY`** — dev-server proxy target for `/api` (§2).
-- **Google Maps API key** — a client env var for address autocomplete (DR-23); optional (no key
-  ⇒ plain address inputs).
+- **Google Maps API key** — a client env var for address autocomplete (DR-23) and the
+  ShortAddress field's town suggestions (DR-188); optional (no key ⇒ plain address inputs, no
+  suggestions).
 - **PayPal client id** comes from event config (`paypal_client_id`), not a client env var.
 
 > **Watch item (not a hard dependency):** the camper list (the largest) is fetched whole (DR-25).

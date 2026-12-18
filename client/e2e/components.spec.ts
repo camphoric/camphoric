@@ -49,6 +49,32 @@ test.describe('Form engine', () => {
     expect(saved).toEqual({ attendance: ['Fri Jan 1', 'Sat Jan 2', 'Sun Jan 3'] });
   });
 
+  test('a short address asks for the ZIP first and saves only it and the city', async ({
+    page,
+  }) => {
+    const saved = async () =>
+      JSON.parse((await page.getByTestId('form-data').textContent()) ?? '{}') as unknown;
+    const zip = page.getByRole('textbox', { name: 'ZIP code or Postal Code' });
+    const city = page.getByRole('combobox', { name: 'City' });
+
+    await page.goto(story('short-address--empty'));
+    await zip.focus();
+    await page.keyboard.press('Tab');
+    await expect(city).toBeFocused();
+
+    await zip.fill('95');
+    await city.fill('Mendocino');
+    await page.getByRole('button', { name: 'Submit' }).click();
+    await expect(zip).toHaveAttribute('aria-invalid', 'true');
+    await zip.fill('95460');
+    await expect.poll(saved).toEqual({ short_address: { city: 'Mendocino', zip_code: '95460' } });
+
+    // Data saved with a full address keeps only the city and ZIP once edited.
+    await page.goto(story('short-address--from-a-full-address'));
+    await city.fill('Fort Bragg');
+    await expect.poll(saved).toEqual({ short_address: { city: 'Fort Bragg', zip_code: '95460' } });
+  });
+
   test('phone keeps the country when filled all at once, as autofill does', async ({ page }) => {
     await page.goto(story('phone-input--empty'));
     const phone = page.getByRole('textbox', { name: 'Phone' });

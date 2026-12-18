@@ -183,6 +183,38 @@ describe('reviewItems', () => {
       { label: 'City', text: 'Berkeley' },
     ]);
   });
+
+  it('shows a short address (city and ZIP only) as a group, like an address', () => {
+    const shortAddressSchema: JSONSchema7 = {
+      type: 'object',
+      properties: {
+        short_address: {
+          type: 'object',
+          title: 'Address',
+          properties: {
+            city: { type: 'string', title: 'City' },
+            zip_code: { type: 'string', title: 'ZIP code or Postal Code' },
+          },
+          required: ['city', 'zip_code'],
+        },
+      },
+    };
+    const items = reviewItems(
+      shortAddressSchema,
+      { short_address: { 'ui:field': 'ShortAddress' } },
+      { short_address: { city: 'Mendocino', zip_code: '95460' } },
+      shortAddressSchema,
+    );
+    expect(items).toEqual([
+      {
+        label: 'Address',
+        children: [
+          { label: 'City', text: 'Mendocino' },
+          { label: 'ZIP code or Postal Code', text: '95460' },
+        ],
+      },
+    ]);
+  });
 });
 
 describe('RegistrationReview', () => {
