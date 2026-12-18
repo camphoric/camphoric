@@ -18,6 +18,12 @@ function normalizePostalCode(postalCode: string): string {
   return postalCode.replace(/\s+/g, '').toUpperCase();
 }
 
+/** A US ZIP+4 (`95460-1234`) as its five-digit ZIP, which is what Google knows; any other code as typed. */
+function lookupCode(postalCode: string): string {
+  const trimmed = postalCode.trim();
+  return /^\d{5}-\d{4}$/.test(trimmed) ? trimmed.slice(0, 5) : trimmed;
+}
+
 /** The town a place's address names: its locality, else its postal town (as in the UK). */
 function townOf(components: google.maps.places.AddressComponent[] | undefined): string | undefined {
   const named = (type: string) =>
@@ -28,7 +34,9 @@ function townOf(components: google.maps.places.AddressComponent[] | undefined): 
 /**
  * The towns Google gives for exactly `postalCode`, without repeats, best match
  * first. A partial code matches nothing, so `954` doesn't suggest every town
- * whose ZIP starts with it. Empty when Google knows no such code. `regionCodes`
+ * whose ZIP starts with it; a ZIP+4 is looked up by its ZIP. Empty when Google
+ * knows no such code. If one code's town can't be fetched, the others' still
+ * are; it fails only when every one does. `regionCodes`
  * (CLDR codes such as `us`, `ca`) keeps out the same code in other countries:
  * 95460 is a ZIP in California and a postcode in France.
  */
@@ -40,14 +48,15 @@ export async function fetchPostalCodeTowns(
   await loadGoogleMaps(apiKey);
   const { AutocompleteSessionToken, AutocompleteSuggestion } =
     await google.maps.importLibrary('places');
+  const code = lookupCode(postalCode);
   const { suggestions } = await AutocompleteSuggestion.fetchAutocompleteSuggestions({
-    input: postalCode,
+    input: code,
     includedPrimaryTypes: ['postal_code'],
     ...(regionCodes?.length ? { includedRegionCodes: regionCodes } : {}),
     sessionToken: new AutocompleteSessionToken(),
   });
 
-  const wanted = normalizePostalCode(postalCode);
+  const wanted = normalizePostalCode(code);
   const exactCodes = suggestions
     .map((suggestion) => suggestion.placePrediction)
     .filter(
@@ -56,12 +65,18 @@ export async function fetchPostalCodeTowns(
     )
     .slice(0, MAX_POSTAL_CODES);
 
-  const towns = await Promise.all(
+  const lookups = await Promise.allSettled(
     exactCodes.map(async (prediction) => {
       const place = prediction.toPlace();
       await place.fetchFields({ fields: ['addressComponents'] });
       return townOf(place.addressComponents);
     }),
   );
+  const failures = lookups.filter((lookup) => lookup.status === 'rejected');
+  if (failures.length && failures.length === lookups.length) throw failures[0].reason;
+  failures.forEach((failure) => {
+    console.error('Looking up the town of a postal code failed', failure.reason);
+  });
+  const towns = lookups.map((lookup) => (lookup.status === 'fulfilled' ? lookup.value : undefined));
   return [...new Set(towns.filter((town): town is string => Boolean(town)))];
 }

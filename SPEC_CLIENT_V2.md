@@ -3108,13 +3108,15 @@ the rjsf v4→v6 upgrade notes: §15, DR-4.) The wrapper must:
   state or country), for an object schema with `zip_code` and `city` properties (§15, DR-188).
   The ZIP comes first, then the city. The two inputs are labelled from the schema's property
   titles (else "ZIP / Postal code" and "City"), marked required as the schema's `required` says,
-  and show their own validation errors; the object's `title` heads them. It writes only
+  and show their own validation errors (none with `ui:hideError`); the object's `title` heads
+  them. It writes only
   `zip_code` and `city`, and leaves out an empty one — any other property already in the data
   (say, a street from a full address) is dropped on the first edit, so a schema with
   `additionalProperties: false` accepts the value; a value stored as a number is shown, and saved,
   as text. When a Google API key is configured, once the ZIP is at least 3 characters and the
   schema's `minLength`, and has stopped changing, the city input suggests the towns Google gives
-  for exactly that postal code (a code Google doesn't know, or a partial one, suggests none);
+  for exactly that postal code (a US ZIP+4 by its five-digit ZIP; a code Google doesn't know, or
+  a partial one, suggests none; a town that can't be fetched leaves out only that town);
   suggestions for an earlier ZIP are never shown. The field's `ui:options.regionCodes` (CLDR
   codes, e.g. `['us', 'ca']`) limits the lookup to those countries, since one code can exist in
   several (95460 is a ZIP in California and a postcode in France); without it, any country's.

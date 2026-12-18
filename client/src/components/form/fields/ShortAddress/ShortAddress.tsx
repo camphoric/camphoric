@@ -107,7 +107,9 @@ export function ShortAddress(props: FieldProps) {
     required: requiredKeys.includes(key),
     disabled: locked,
     value: value[key] ?? '',
-    error: subfieldErrors[key]?.__errors?.filter(Boolean).join('\n') || undefined,
+    error: props.hideError
+      ? undefined
+      : subfieldErrors[key]?.__errors?.filter(Boolean).join('\n') || undefined,
   });
 
   return (
