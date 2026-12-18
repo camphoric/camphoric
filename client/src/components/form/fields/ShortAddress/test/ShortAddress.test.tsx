@@ -131,6 +131,21 @@ describe('ShortAddress field (no Google key)', () => {
     expect(cityInput()).not.toHaveAttribute('aria-invalid', 'true');
   });
 
+  it('shows no error under the inputs with ui:hideError', async () => {
+    const user = userEvent.setup();
+    renderForm(
+      <JsonSchemaForm
+        schema={schema}
+        uiSchema={{ short_address: { 'ui:field': 'ShortAddress', 'ui:hideError': true } }}
+        formData={{ short_address: { city: 'Mendocino', zip_code: '95' } }}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+
+    expect(zipInput()).not.toHaveAttribute('aria-invalid', 'true');
+  });
+
   it('disables both inputs when the form is disabled', () => {
     renderForm(
       <JsonSchemaForm

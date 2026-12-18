@@ -12,6 +12,8 @@ interface FakePostalCode {
   code: string;
   /** The place's address components, by type. */
   components: Record<string, string>;
+  /** Fetching this place's details fails. */
+  fails?: boolean;
 }
 
 const fetchAutocompleteSuggestions = vi.fn();
@@ -26,6 +28,7 @@ function answerWith(postalCodes: (FakePostalCode | null)[]) {
           const place = {
             addressComponents: undefined as unknown,
             fetchFields: vi.fn(() => {
+              if (postalCode.fails) return Promise.reject(new Error('quota'));
               place.addressComponents = Object.entries(postalCode.components).map(
                 ([type, longText]) => ({ types: [type], longText }),
               );
@@ -104,6 +107,33 @@ describe('fetchPostalCodeTowns', () => {
     ]);
 
     expect(await fetchPostalCodeTowns('test-key', 'SW1A 1AA')).toEqual(['London']);
+  });
+
+  it('looks a ZIP+4 up by its five-digit ZIP', async () => {
+    answerWith([{ code: '95460', components: { locality: 'Mendocino' } }]);
+
+    expect(await fetchPostalCodeTowns('test-key', '95460-1234')).toEqual(['Mendocino']);
+    expect(fetchAutocompleteSuggestions).toHaveBeenCalledWith(
+      expect.objectContaining({ input: '95460' }),
+    );
+  });
+
+  it('keeps the towns it could fetch when another code’s fetch fails', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    answerWith([
+      { code: '95460', components: {}, fails: true },
+      { code: '95460', components: { locality: 'Mendocino' } },
+    ]);
+
+    expect(await fetchPostalCodeTowns('test-key', '95460')).toEqual(['Mendocino']);
+    expect(consoleError).toHaveBeenCalledTimes(1);
+    consoleError.mockRestore();
+  });
+
+  it('fails when no code’s town can be fetched', async () => {
+    answerWith([{ code: '95460', components: {}, fails: true }]);
+
+    await expect(fetchPostalCodeTowns('test-key', '95460')).rejects.toThrow('quota');
   });
 
   it('resolves at most three matching codes', async () => {
