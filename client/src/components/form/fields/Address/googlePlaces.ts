@@ -26,28 +26,35 @@ declare global {
 
 let scriptPromise: Promise<void> | null = null;
 let watchingAuth = false;
-let authFailed = false;
-const authFailureListeners = new Set<() => void>();
+/** Why Google refused this page's key, once it has: it won't change before a reload. */
+let refusal: Error | null = null;
+const refusalListeners = new Set<(error: Error) => void>();
 
-/** Listen for Google refusing the key, once, keeping any handler already set. */
+/** Google refused the key: tell every mounted autocomplete, and fail every later one. */
+function refuseGoogle(error: Error) {
+  refusal ??= error;
+  refusalListeners.forEach((listener) => listener(error));
+}
+
+/** Listen for the Maps API refusing the key, once, keeping any handler already set. */
 function watchAuthFailure() {
   if (watchingAuth) return;
   watchingAuth = true;
   const previous = window.gm_authFailure;
   window.gm_authFailure = () => {
-    authFailed = true;
-    authFailureListeners.forEach((listener) => listener());
+    refuseGoogle(new Error('Google Maps refused the API key'));
     previous?.();
   };
 }
 
 /**
  * Inject the Google Maps JS API once; subsequent calls share the same promise.
- * A failed load isn't kept, so the next call tries again. Once Google has
- * refused the key, every call fails: the page must be reloaded with a good one.
+ * A failed load isn't kept, so the next call requests the script again; one
+ * still pending is shared, however long it takes. Once Google has refused the
+ * key, every call fails: the page must be reloaded with a good one.
  */
 export function loadGoogleMaps(apiKey: string): Promise<void> {
-  if (authFailed) return Promise.reject(new Error('Google Maps refused the API key'));
+  if (refusal) return Promise.reject(refusal);
   if (scriptPromise) return scriptPromise;
   watchAuthFailure();
   const loading = new Promise<void>((resolve, reject) => {
@@ -105,11 +112,14 @@ export interface PlaceAutocompleteHandlers {
   onLookupError?: (error: unknown) => void;
   /**
    * The autocomplete can't be used: Google's script or Places library didn't
-   * load within `LOAD_TIMEOUT_MS`, Google refused the key, or the element had a
-   * request denied (e.g. a key not allowed to use Places API (New)). Called at
-   * most once, so the caller can offer a plain input instead.
+   * load within `LOAD_TIMEOUT_MS`, Google refused the key, or an autocomplete
+   * had a request denied (e.g. a key not allowed to use Places API (New)).
+   * `typed` is text typed into the element's input since the last selection
+   * ('' if none: after a selection it shows Google's display text, not typing),
+   * so it can be carried over.
+   * Called at most once, so the caller can offer a plain input instead.
    */
-  onLoadError?: (error: unknown) => void;
+  onLoadError?: (error: unknown, typed: string) => void;
 }
 
 /**
@@ -130,21 +140,23 @@ export function mountPlaceAutocomplete(
   let failed = false;
   let latestChoice = 0;
   let element: google.maps.places.PlaceAutocompleteElement | null = null;
+  // Whether the input has been typed in since a place was last chosen: after a
+  // choice it shows Google's display text, which isn't typing (nor the street).
+  let typedSinceChoice = false;
 
   const fail = (error: unknown) => {
     clearTimeout(loadTimer);
     if (cancelled || failed) return;
     failed = true;
     console.error('Google Places autocomplete is unavailable', error);
-    onLoadError?.(error);
+    onLoadError?.(error, typedSinceChoice ? (element?.value ?? '') : '');
   };
   // A load that hangs (a stalled request, a captive portal) mustn't leave no input.
   const loadTimer = setTimeout(
     () => fail(new Error(`Google Places didn't load within ${LOAD_TIMEOUT_MS} ms`)),
     LOAD_TIMEOUT_MS,
   );
-  const onAuthFailure = () => fail(new Error('Google Maps refused the API key'));
-  authFailureListeners.add(onAuthFailure);
+  refusalListeners.add(fail);
 
   void loadGoogleMaps(apiKey)
     .then(async () => {
@@ -157,11 +169,19 @@ export function mountPlaceAutocomplete(
       element.addEventListener('keydown', (event) => {
         if (event.key === 'Enter') event.preventDefault();
       });
-      // A denied request (the key isn't allowed Places API (New), say) means no suggestions.
+      // Typing in the element's own input reaches here (`input` crosses its shadow
+      // root); Google filling in a chosen place doesn't fire it.
+      element.addEventListener('input', () => {
+        typedSinceChoice = true;
+      });
+      // A denied request (the key isn't allowed Places API (New), say) means no
+      // suggestions here. Only this field gives way: Google doesn't say whether
+      // the denial will last, and another field's typing carries over when it does.
       element.addEventListener('gmp-error', () =>
         fail(new Error('Google Places denied a request from the autocomplete')),
       );
       element.addEventListener('gmp-select', (event) => {
+        typedSinceChoice = false;
         const choice = ++latestChoice;
         const isCurrent = () => !cancelled && !failed && choice === latestChoice;
         const place = event.placePrediction.toPlace();
@@ -183,7 +203,7 @@ export function mountPlaceAutocomplete(
   return () => {
     cancelled = true;
     clearTimeout(loadTimer);
-    authFailureListeners.delete(onAuthFailure);
+    refusalListeners.delete(fail);
     if (element && container.contains(element)) container.removeChild(element);
   };
 }

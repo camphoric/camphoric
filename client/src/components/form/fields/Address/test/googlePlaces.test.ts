@@ -53,6 +53,18 @@ afterEach(() => {
 /** Google refusing the key: the Maps JS API calls this global. */
 const refuseKey = () => window.gm_authFailure?.();
 
+/** Type into the mounted element's input: its value changes and `input` fires. */
+function typeInto(container: HTMLElement, text: string) {
+  const element = container.firstElementChild!;
+  Object.assign(element, { value: text });
+  element.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+}
+
+/** Google showing a chosen place's display text: the value changes, no `input`. */
+function showChosenText(container: HTMLElement, text: string) {
+  Object.assign(container.firstElementChild!, { value: text });
+}
+
 /** The Maps JS API script tags the loader has added. */
 const mapsScripts = () =>
   Array.from(document.head.querySelectorAll('script[src*="maps.googleapis.com"]'));
@@ -190,7 +202,10 @@ describe('mountPlaceAutocomplete', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const container = document.createElement('div');
     const onLookupError = vi.fn();
-    const unmount = mountPlaceAutocomplete(container, 'test-key', { onSelect: vi.fn(), onLookupError });
+    const unmount = mountPlaceAutocomplete(container, 'test-key', {
+      onSelect: vi.fn(),
+      onLookupError,
+    });
     await settle();
     const lookup = deferred();
 
@@ -297,20 +312,61 @@ describe('mountPlaceAutocomplete when Google cannot be loaded', () => {
 
     expect(onLoadError).not.toHaveBeenCalled();
   });
-  it('reports the element having a request denied, and selects nothing after', async () => {
-    const container = document.createElement('div');
+  it('gives way to a denied request in its own field only, passing the typed text', async () => {
+    const first = document.createElement('div');
+    const second = document.createElement('div');
     const onSelect = vi.fn();
-    const onLoadError = vi.fn();
-    mountPlaceAutocomplete(container, 'test-key', { onSelect, onLoadError });
+    const firstLoadError = vi.fn();
+    const secondLoadError = vi.fn();
+    mountPlaceAutocomplete(first, 'test-key', { onSelect, onLoadError: firstLoadError });
+    mountPlaceAutocomplete(second, 'test-key', {
+      onSelect: vi.fn(),
+      onLoadError: secondLoadError,
+    });
     await settle();
+    typeInto(first, '12 Main');
 
-    container.firstElementChild!.dispatchEvent(new Event('gmp-error'));
-    container.firstElementChild!.dispatchEvent(new Event('gmp-error'));
+    first.firstElementChild!.dispatchEvent(new Event('gmp-error'));
+    first.firstElementChild!.dispatchEvent(new Event('gmp-error'));
 
-    expect(onLoadError).toHaveBeenCalledTimes(1);
-    choosePlace(container, () => Promise.resolve(), town('Elk'));
+    expect(firstLoadError).toHaveBeenCalledTimes(1);
+    expect(firstLoadError).toHaveBeenCalledWith(expect.any(Error), '12 Main');
+    expect(secondLoadError).not.toHaveBeenCalled();
+
+    choosePlace(first, () => Promise.resolve(), town('Elk'));
     await settle();
     expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("passes no typed text when the input shows a chosen place's text", async () => {
+    const container = document.createElement('div');
+    const onLoadError = vi.fn();
+    mountPlaceAutocomplete(container, 'test-key', { onSelect: vi.fn(), onLoadError });
+    await settle();
+    typeInto(container, '1 Mai');
+    choosePlace(container, () => Promise.resolve(), town('Albion'));
+    // Google fills in the chosen place's text after it reports the choice.
+    showChosenText(container, '1 Main St, Albion, CA 95410, USA');
+    await settle();
+
+    refuseKey();
+
+    expect(onLoadError).toHaveBeenCalledWith(expect.any(Error), '');
+  });
+
+  it('passes text typed after a selection', async () => {
+    const container = document.createElement('div');
+    const onLoadError = vi.fn();
+    mountPlaceAutocomplete(container, 'test-key', { onSelect: vi.fn(), onLoadError });
+    await settle();
+    showChosenText(container, '1 Main St, Albion, CA 95410, USA');
+    choosePlace(container, () => Promise.resolve(), town('Albion'));
+    await settle();
+    typeInto(container, '12 Main');
+
+    container.firstElementChild!.dispatchEvent(new Event('gmp-error'));
+
+    expect(onLoadError).toHaveBeenCalledWith(expect.any(Error), '12 Main');
   });
 
   it('gives up on a load that hangs, and creates no element if it finishes later', async () => {
