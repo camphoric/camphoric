@@ -42,9 +42,9 @@
     "prepack": "npm run build"
   },
   "dependencies": {
-    "ajv": "^8.17.1",
+    "ajv": "^8.21.0",
     "ajv-formats": "^3.0.1",
-    "typebox": "^1.4.7"
+    "typebox": "^1.4.13"
   },
   "peerDependencies": {
     "@jest/globals": "^30.5.2"
@@ -56,7 +56,7 @@
   },
   "devDependencies": {
     "@jest/globals": "^30.5.2",
-    "@swc/core": "^1.16.22",
+    "@swc/core": "^1.16.32",
     "@swc/jest": "^0.2.39",
     "@types/node": "^26.6.5",
     "jest": "^30.5.2",
