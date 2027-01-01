@@ -61,7 +61,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.65.1",
-    "@storybook/react-vite": "^10.6.9",
+    "@storybook/react-vite": "^11.1.2",
     "@tanstack/eslint-plugin-query": "^5.108.4",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
